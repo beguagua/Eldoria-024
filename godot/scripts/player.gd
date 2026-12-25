@@ -27,6 +27,7 @@ const JUMP := 8.2
 
 func _ready() -> void:
 	_visual = CharacterFactory.make("hero", 1.78)
+	_visual.rotation.y = PI
 	add_child(_visual)
 	var shape := CollisionShape.new()
 	var cap := CapsuleShape.new()

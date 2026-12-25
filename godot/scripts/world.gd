@@ -60,7 +60,7 @@ func _build_environment() -> void:
 	_env.background_mode = Environment.BG_SKY
 	_env.background_sky = sky  # ProceduralSky ja e um Sky no Godot 3.5
 	_env.ambient_light_color = Color(0.62, 0.74, 0.9)
-	_env.ambient_light_energy = 0.55
+	_env.ambient_light_energy = 0.42
 	_env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
 	_env.tonemap_exposure = 1.08
 	_env.tonemap_white = 1.1
@@ -139,10 +139,10 @@ func _path_x(z: float) -> float:
 func _build_ground() -> void:
 	var ground := PlaneMesh.new()
 	ground.size = Vector2(170, 170)
-	_mesh(self, ground, _mat_tex("res://assets/textures/grass_024.png", 30.0, Color(0.92, 1.0, 0.9)), Vector3(0, 0, -10))
+	_mesh(self, ground, _mat_tex("res://assets/textures/grass_024.png", 48.0, Color(0.72, 0.88, 0.68)), Vector3(0, 0, -10))
 	_static_box(Vector3(0, -0.6, -10), Vector3(170, 1.0, 170))
 	# caminho de terra em segmentos seguindo a curva do vale
-	var dirt := _mat_tex("res://assets/textures/dirt_path_024.png", 1.6, Color(1.05, 0.98, 0.9))
+	var dirt := _mat_tex("res://assets/textures/dirt_path_024.png", 1.2, Color(0.88, 0.74, 0.58))
 	var z := 24.0
 	while z > -46.0:
 		var seg := PlaneMesh.new()
@@ -345,7 +345,7 @@ func _build_scatter() -> void:
 	var tuft_colors := []
 	var tuft_xf := _scatter_transforms(int(p["grass_tufts"]), 0.26, 0.7, 1.5)
 	for _i in range(tuft_xf.size()):
-		tuft_colors.append(Color(0.25, _rng.randf_range(0.5, 0.75), 0.25))
+		tuft_colors.append(Color(0.16, _rng.randf_range(0.42, 0.62), 0.2))
 	var tuft_mat := _mat(Color(1, 1, 1))
 	tuft_mat.vertex_color_use_as_albedo = true
 	_multimesh(tuft, tuft_mat, tuft_xf, tuft_colors)
@@ -360,7 +360,7 @@ func _build_scatter() -> void:
 	var flower_xf := _scatter_transforms(int(p["flowers"]), 0.3, 0.8, 1.4)
 	for _i in range(flower_xf.size()):
 		flower_colors.append(palette[_rng.randi() % palette.size()])
-	var flower_mat := _mat(Color(1, 1, 1), 0.6, 0.25)
+	var flower_mat := _mat(Color(1, 1, 1), 0.6)
 	flower_mat.vertex_color_use_as_albedo = true
 	_multimesh(flower, flower_mat, flower_xf, flower_colors)
 	# pedras
@@ -397,7 +397,6 @@ func _build_particles() -> void:
 		pm.spread = 55.0
 		pm.gravity = Vector3(0, 0.12, 0)
 		pm.initial_velocity = 0.35
-		pm.scale_amount = 0.05
 		pm.color = cfg["color"]
 		particles.process_material = pm
 		var dot := SphereMesh.new()
@@ -513,7 +512,7 @@ func _take_crystal(i: int, silent := false) -> void:
 		NextSave.save()
 		_sfx_victory.play()
 		NextEvents.emit_signal("quest_completed")
-		NextEvents.emit_signal("message_shown", "✨ As lanternas do vale brilham de novo! Obrigado, herói! ✨")
+		NextEvents.emit_signal("message_shown", "As lanternas do vale brilham de novo! Obrigado, herói!")
 	else:
 		NextEvents.emit_signal("message_shown", "Cristal de Aurora coletado! (%d/%d)" % [crystals_collected, TOTAL_CRYSTALS])
 

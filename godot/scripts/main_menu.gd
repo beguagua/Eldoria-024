@@ -20,13 +20,13 @@ func _ready() -> void:
 	var title := NextUI.label("ELDORIA", 96, NextUI.GOLD, true)
 	title.align = Label.ALIGN_CENTER
 	v.add_child(title)
-	var sub := NextUI.label("🏮  O Vale das Lanternas  🏮", 32, NextUI.CREAM)
+	var sub := NextUI.label("✦  O Vale das Lanternas  ✦", 32, NextUI.CREAM)
 	sub.align = Label.ALIGN_CENTER
 	v.add_child(sub)
 	var spacer := Control.new()
 	spacer.rect_min_size.y = 18
 	v.add_child(spacer)
-	var play := NextUI.button("▶  Jogar", 360)
+	var play := NextUI.button("Jogar", 360)
 	play.connect("pressed", self, "_on_play", [false])
 	v.add_child(play)
 	if NextSave.crystals > 0 and not NextSave.quest_done:
@@ -67,10 +67,16 @@ func _build_background() -> void:
 	var grad := Gradient.new()
 	grad.colors = PoolColorArray([Color(0.05, 0.13, 0.32), Color(0.16, 0.36, 0.62), Color(0.98, 0.72, 0.42), Color(0.24, 0.42, 0.3)])
 	grad.offsets = PoolRealArray([0.0, 0.45, 0.78, 1.0])
-	var tex := GradientTexture.new()
-	tex.gradient = grad
-	tex.width = 64
-	tex.height = 512
+	var img := Image.new()
+	img.create(4, 512, false, Image.FORMAT_RGB8)
+	img.lock()
+	for y in range(512):
+		var c: Color = grad.interpolate(float(y) / 511.0)
+		for x in range(4):
+			img.set_pixel(x, y, c)
+	img.unlock()
+	var tex := ImageTexture.new()
+	tex.create_from_image(img)
 	var bg := TextureRect.new()
 	bg.texture = tex
 	bg.expand = true
@@ -93,7 +99,7 @@ func _build_background() -> void:
 	# lanternas acesas flutuando
 	for i in range(14):
 		var lantern := Label.new()
-		lantern.text = "🏮"
+		lantern.text = "✦"
 		lantern.add_font_override("font", NextUI.body_font(34))
 		lantern.rect_position = Vector2(60 + i * 88 + rng.randf_range(-18, 18), rng.randf_range(430, 620))
 		add_child(lantern)

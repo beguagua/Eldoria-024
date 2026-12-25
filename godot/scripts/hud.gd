@@ -21,9 +21,9 @@ func _ready() -> void:
 	var v := VBoxContainer.new()
 	v.add_constant_override("separation", 6)
 	panel.add_child(v)
-	v.add_child(NextUI.label("❤  Vida", 20, Color(1, 0.75, 0.75)))
+	v.add_child(NextUI.label("Vida", 20, Color(1, 0.75, 0.75)))
 	_health_bar = _bar(v, Color(0.9, 0.28, 0.32))
-	v.add_child(NextUI.label("✦  Fôlego", 20, Color(0.65, 0.95, 0.8)))
+	v.add_child(NextUI.label("Fôlego", 20, Color(0.65, 0.95, 0.8)))
 	_stamina_bar = _bar(v, Color(0.3, 0.85, 0.55))
 	# quest no topo central
 	var qpanel := NextUI.panel()
@@ -33,7 +33,7 @@ func _ready() -> void:
 	qpanel.margin_right = 240
 	qpanel.margin_top = 16
 	add_child(qpanel)
-	_quest_label = NextUI.label("🏮 As Lanternas do Vale\nCristais de Aurora: 0 / 3", 24, NextUI.CREAM)
+	_quest_label = NextUI.label("As Lanternas do Vale\nCristais de Aurora: 0 / 3", 24, NextUI.CREAM)
 	_quest_label.align = Label.ALIGN_CENTER
 	qpanel.add_child(_quest_label)
 	# mensagem central
@@ -89,7 +89,7 @@ func _on_stamina(v: float, mx: float) -> void:
 	_stamina_bar.rect_size.x = BAR_W * clamp(v / mx, 0.0, 1.0)
 
 func _on_crystal(count: int, total: int) -> void:
-	_quest_label.text = "🏮 As Lanternas do Vale\nCristais de Aurora: %d / %d" % [count, total]
+	_quest_label.text = "As Lanternas do Vale\nCristais de Aurora: %d / %d" % [count, total]
 
 func show_message(text: String) -> void:
 	_message.text = text

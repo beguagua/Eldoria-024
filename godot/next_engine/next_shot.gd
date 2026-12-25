@@ -17,6 +17,8 @@ func _ready() -> void:
 			_out = arg.split("=", true, 1)[1]
 		elif arg == "--eldoria-test":
 			_mode = "test"
+		elif arg.begins_with("--eldoria-quality="):
+			NextQuality.current = arg.split("=")[1]
 	if _mode == "":
 		set_process(false)
 		return
@@ -36,7 +38,7 @@ func _process(_delta: float) -> void:
 				get_tree().change_scene("res://scenes/World.tscn")
 			elif _frames == 40:
 				_stage_world()
-			elif _frames == 150:
+			elif _frames == 90:
 				_save_and_quit()
 		"test":
 			_run_test()
@@ -49,7 +51,7 @@ func _stage_world() -> void:
 	match _mode:
 		"vale":
 			player.translation = Vector3(0, 0.2, 16)
-			player.set_camera(0.0, -0.42, 11.0)
+			player.set_camera(0.0, -0.27, 12.0)
 		"perto":
 			# perto da cabana, do guardião e da raposa
 			player.translation = Vector3(-1.5, 0.2, -6.5)
@@ -57,7 +59,7 @@ func _stage_world() -> void:
 			player._visual.rotation.y = deg2rad(160.0)
 		"hud":
 			# coleta o 1º cristal de verdade andando até ele (teleporte de teste)
-			player.translation = Vector3(6.5, 0.2, -3.4)
+			player.translation = Vector3(6.5, 0.2, -4.3)
 			player.set_camera(0.0, -0.3, 7.5)
 
 func _save_and_quit() -> void:
@@ -91,8 +93,9 @@ func _run_test() -> void:
 			if idx >= 3:
 				_test_step = 3
 				_frames = 0
-			elif _frames % 20 == 0:
+			elif _frames % 15 == 0:
 				world.player.translation = world.CRYSTAL_POS[idx] + Vector3(0, 0.2, 1.2)
+				print("[Test] teleport cristal ", idx, " coletados=", world.crystals_collected, " fps=", Engine.get_frames_per_second())
 		3:
 			if _frames >= 10:
 				assert(world.crystals_collected == 3)

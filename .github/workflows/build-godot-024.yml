@@ -1,0 +1,117 @@
+name: Eldoria 0.2.4 Godot builds
+
+# Eldoria 0.2.4 - projeto Godot 3.5.3 (godot/) + Next Engine 2.0.
+# Exporta Windows, macOS, Linux e Android com a Godot oficial headless
+# e guarda os pacotes como artifacts (nenhum job publica release).
+# Nao interfere no build-024.yml (versao C/raylib).
+
+on:
+  workflow_dispatch:
+  push:
+    tags:
+      - 'v0.2.4'
+
+permissions:
+  contents: read
+
+env:
+  GODOT_VERSION: 3.5.3-stable
+  GODOT_DIR: godot
+
+jobs:
+  export:
+    name: Export ${{ matrix.preset }}
+    runs-on: ubuntu-latest
+    continue-on-error: ${{ matrix.experimental }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - preset: "Linux/X11"
+            out: build/godot/linux/Eldoria.x86_64
+            artifact: Eldoria-0.2.4-Godot-Linux-x86_64
+            experimental: false
+          - preset: "Windows Desktop"
+            out: build/godot/windows/Eldoria.exe
+            artifact: Eldoria-0.2.4-Godot-Windows-x86_64
+            experimental: false
+          - preset: "macOS"
+            out: build/godot/macos/Eldoria.zip
+            artifact: Eldoria-0.2.4-Godot-macOS
+            experimental: false
+          - preset: "Android"
+            out: build/godot/android/Eldoria.apk
+            artifact: Eldoria-0.2.4-Godot-Android
+            experimental: true
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Cache Godot + export templates
+        id: cache-godot
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.local/bin/godot
+            ~/.local/share/godot/templates
+          key: godot-${{ env.GODOT_VERSION }}
+
+      - name: Download Godot headless + templates
+        if: steps.cache-godot.outputs.cache-hit != 'true'
+        run: |
+          set -e
+          mkdir -p ~/.local/bin ~/.local/share/godot/templates/3.5.3.stable
+          base="https://github.com/godotengine/godot/releases/download/${GODOT_VERSION}"
+          curl -L --fail -o /tmp/godot.zip "$base/Godot_v${GODOT_VERSION}_linux_headless.64.zip"
+          unzip -o /tmp/godot.zip -d /tmp/godot-bin
+          install -m 755 /tmp/godot-bin/Godot_v${GODOT_VERSION}_linux_headless.64 ~/.local/bin/godot
+          curl -L --fail -o /tmp/templates.tpz "$base/Godot_v${GODOT_VERSION}_export_templates.tpz"
+          unzip -o -q /tmp/templates.tpz -d /tmp/templates
+          cp -r /tmp/templates/templates/* ~/.local/share/godot/templates/3.5.3.stable/
+
+      - name: Godot version
+        run: ~/.local/bin/godot --version
+
+      - name: Import project
+        # --import abre o editor headless, importa os assets e nao sai
+        # sozinho na 3.5.3; o timeout encerra depois da importacao.
+        run: |
+          timeout 180 ~/.local/bin/godot --headless --editor --import --path "$GODOT_DIR" || true
+          ls "$GODOT_DIR/.import" | head
+
+      - name: Setup Android SDK + debug keystore
+        if: matrix.preset == 'Android'
+        run: |
+          set -e
+          echo "ANDROID_HOME=$ANDROID_SDK_ROOT" >> "$GITHUB_ENV"
+          keytool -genkeypair -v -keystore /tmp/debug.keystore -storepass android \
+            -alias androiddebugkey -keypass android -keyalg RSA -keysize 2048 \
+            -validity 10000 -dname "CN=Android Debug,O=Android,C=US"
+          mkdir -p ~/.config/godot
+          cat > ~/.config/godot/editor_settings-3.tres <<'EOF'
+          [gd_resource type="EditorSettings" format=2]
+          [resource]
+          export/android/android_sdk_path = "/usr/local/lib/android/sdk"
+          export/android/debug_keystore = "/tmp/debug.keystore"
+          export/android/debug_keystore_user = "androiddebugkey"
+          export/android/debug_keystore_pass = "android"
+          EOF
+
+      - name: Export ${{ matrix.preset }}
+        run: |
+          set -e
+          mkdir -p "$(dirname '${{ matrix.out }}')"
+          ~/.local/bin/godot --headless --path "$GODOT_DIR" \
+            --export "${{ matrix.preset }}" "$GITHUB_WORKSPACE/${{ matrix.out }}"
+          ls -lh "$(dirname '${{ matrix.out }}')"
+
+      - name: Package
+        run: |
+          set -e
+          cd "$(dirname '${{ matrix.out }}')"
+          zip -r "$GITHUB_WORKSPACE/${{ matrix.artifact }}.zip" .
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.artifact }}
+          path: ${{ matrix.artifact }}.zip
+          if-no-files-found: error
