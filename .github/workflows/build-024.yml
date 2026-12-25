@@ -1,0 +1,272 @@
+name: Eldoria 0.2.4 builds
+
+# Eldoria 0.2.4 — foco desktop (penúltima versão antes da 1.0).
+# Android e iOS NÃO fazem parte desta versão de propósito: o objetivo aqui é
+# validar Windows, Linux e macOS em x86_64 e ARM64. Os jobs mobile da 0.2.3
+# (build-023.yml) podem voltar na 1.0 se fizer sentido.
+# Nenhum job publica release: os zips ficam como artifacts da execução.
+
+on:
+  workflow_dispatch:
+  push:
+    tags:
+      - 'v0.2.4'
+
+permissions:
+  contents: read
+
+jobs:
+  windows-x64:
+    name: Windows x86_64
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Configure and build
+        run: |
+          cmake -S . -B build -A x64 -DELDORIA_BUILD_LINUX=OFF -DELDORIA_BUILD_TESTS=OFF
+          cmake --build build --config Release --parallel
+      - name: Package portable build
+        shell: pwsh
+        run: |
+          $out = "Eldoria-0.2.4-Windows-x86_64"
+          New-Item -ItemType Directory -Force $out | Out-Null
+          Copy-Item "build/bin/Release/eldoria.exe" "$out/Eldoria.exe"
+          Copy-Item "build/bin/Release/assets" "$out/assets" -Recurse
+          Copy-Item "docs/HISTORIA.md" "$out/HISTORIA.md"
+          Copy-Item "docs/RELEASE_NOTES_0.2.4.md" "$out/RELEASE_NOTES_0.2.4.md"
+          New-Item -ItemType Directory -Force "$out/THIRD-PARTY-LICENSES" | Out-Null
+          Copy-Item "external/raylib-5.5/LICENSE" "$out/THIRD-PARTY-LICENSES/RAYLIB-LICENSE.txt"
+          Compress-Archive -Path $out -DestinationPath "$out.zip"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Eldoria-0.2.4-Windows-x86_64
+          path: Eldoria-0.2.4-Windows-x86_64.zip
+          if-no-files-found: error
+
+  windows-arm64:
+    name: Windows ARM64
+    # Runner ARM64 nativo do GitHub (windows-11-arm). É o alvo mais novo desta
+    # matriz e a raylib 5.5 vendorizada nunca foi compilada/testada por nós em
+    # MSVC ARM64, por isso continue-on-error: se ele falhar, os outros pacotes
+    # da 0.2.4 não ficam bloqueados. Remover quando houver um build verde +
+    # teste em hardware ARM64 real.
+    runs-on: windows-11-arm
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v4
+      - name: Configure and build
+        run: |
+          cmake -S . -B build -A ARM64 -DELDORIA_BUILD_LINUX=OFF -DELDORIA_BUILD_TESTS=OFF
+          cmake --build build --config Release --parallel
+      - name: Package portable build
+        shell: pwsh
+        run: |
+          $out = "Eldoria-0.2.4-Windows-ARM64"
+          New-Item -ItemType Directory -Force $out | Out-Null
+          Copy-Item "build/bin/Release/eldoria.exe" "$out/Eldoria.exe"
+          Copy-Item "build/bin/Release/assets" "$out/assets" -Recurse
+          Copy-Item "docs/HISTORIA.md" "$out/HISTORIA.md"
+          Copy-Item "docs/RELEASE_NOTES_0.2.4.md" "$out/RELEASE_NOTES_0.2.4.md"
+          New-Item -ItemType Directory -Force "$out/THIRD-PARTY-LICENSES" | Out-Null
+          Copy-Item "external/raylib-5.5/LICENSE" "$out/THIRD-PARTY-LICENSES/RAYLIB-LICENSE.txt"
+          Compress-Archive -Path $out -DestinationPath "$out.zip"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Eldoria-0.2.4-Windows-ARM64
+          path: Eldoria-0.2.4-Windows-ARM64.zip
+          if-no-files-found: error
+
+  linux-x64:
+    name: Linux x86_64
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install X11/OpenGL/ALSA dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            build-essential cmake pkg-config \
+            libasound2-dev libx11-dev libxrandr-dev libxi-dev \
+            libxcursor-dev libxinerama-dev \
+            libgl1-mesa-dev libglu1-mesa-dev
+      - name: Configure and build
+        run: |
+          cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DELDORIA_BUILD_LINUX=ON -DELDORIA_BUILD_TESTS=ON
+          cmake --build build --parallel
+      - name: Run tests
+        run: ctest --test-dir build --output-on-failure
+      - name: Package portable build
+        run: |
+          OUT="Eldoria-0.2.4-Linux-x86_64"
+          mkdir -p "$OUT/THIRD-PARTY-LICENSES"
+          cp build/bin/eldoria "$OUT/eldoria"
+          chmod +x "$OUT/eldoria"
+          cp -R assets "$OUT/assets"
+          cp docs/HISTORIA.md "$OUT/HISTORIA.md"
+          cp docs/RELEASE_NOTES_0.2.4.md "$OUT/RELEASE_NOTES_0.2.4.md"
+          cp external/raylib-5.5/LICENSE "$OUT/THIRD-PARTY-LICENSES/RAYLIB-LICENSE.txt"
+          zip -r "$OUT.zip" "$OUT"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Eldoria-0.2.4-Linux-x86_64
+          path: Eldoria-0.2.4-Linux-x86_64.zip
+          if-no-files-found: error
+
+  linux-arm64:
+    name: Linux ARM64
+    # Runner ARM64 nativo (ubuntu-24.04-arm): compila e roda os testes sem
+    # emulação. Mesmo assim, o binário ainda precisa de teste em hardware
+    # ARM64 real (ex.: Raspberry Pi / notebook ARM) antes da 1.0.
+    runs-on: ubuntu-24.04-arm
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install X11/OpenGL/ALSA dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            build-essential cmake pkg-config \
+            libasound2-dev libx11-dev libxrandr-dev libxi-dev \
+            libxcursor-dev libxinerama-dev \
+            libgl1-mesa-dev libglu1-mesa-dev
+      - name: Configure and build
+        run: |
+          cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DELDORIA_BUILD_LINUX=ON -DELDORIA_BUILD_TESTS=ON
+          cmake --build build --parallel
+      - name: Run tests
+        run: ctest --test-dir build --output-on-failure
+      - name: Package portable build
+        run: |
+          OUT="Eldoria-0.2.4-Linux-ARM64"
+          mkdir -p "$OUT/THIRD-PARTY-LICENSES"
+          cp build/bin/eldoria "$OUT/eldoria"
+          chmod +x "$OUT/eldoria"
+          cp -R assets "$OUT/assets"
+          cp docs/HISTORIA.md "$OUT/HISTORIA.md"
+          cp docs/RELEASE_NOTES_0.2.4.md "$OUT/RELEASE_NOTES_0.2.4.md"
+          cp external/raylib-5.5/LICENSE "$OUT/THIRD-PARTY-LICENSES/RAYLIB-LICENSE.txt"
+          zip -r "$OUT.zip" "$OUT"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Eldoria-0.2.4-Linux-ARM64
+          path: Eldoria-0.2.4-Linux-ARM64.zip
+          if-no-files-found: error
+
+  macos-x64:
+    name: macOS Intel x86_64 (10.13+)
+    # Deployment target 10.13 (High Sierra) para rodar no iMac 2011.
+    # macos-15-intel é o runner Intel atual do GitHub; quando ele sair de
+    # linha, este job precisa de um plano B (cross-compile a partir do
+    # runner Apple Silicon com CMAKE_OSX_ARCHITECTURES=x86_64).
+    runs-on: macos-15-intel
+    steps:
+      - uses: actions/checkout@v4
+      - name: Configure and build
+        run: |
+          cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DCMAKE_OSX_ARCHITECTURES=x86_64 -DCMAKE_OSX_DEPLOYMENT_TARGET=10.13 -DELDORIA_BUILD_LINUX=OFF -DELDORIA_BUILD_TESTS=OFF
+          cmake --build build --parallel
+      - name: Package app bundle
+        run: |
+          OUT="Eldoria-0.2.4-macOS-Intel"
+          APP="$OUT/Eldoria.app"
+          mkdir -p "$APP/Contents/MacOS/assets" "$APP/Contents/Resources/ThirdPartyLicenses"
+          cp build/bin/eldoria "$APP/Contents/MacOS/Eldoria"
+          cp -R assets/. "$APP/Contents/MacOS/assets/"
+          cp docs/HISTORIA.md "$APP/Contents/Resources/HISTORIA.md"
+          cp docs/RELEASE_NOTES_0.2.4.md "$APP/Contents/Resources/RELEASE_NOTES_0.2.4.md"
+          cp docs/RELEASE_NOTES_0.2.4.md "$OUT/RELEASE_NOTES_0.2.4.md"
+          cp external/raylib-5.5/LICENSE "$APP/Contents/Resources/ThirdPartyLicenses/RAYLIB-LICENSE.txt"
+          cat > "$APP/Contents/Info.plist" <<'PLIST'
+          <?xml version="1.0" encoding="UTF-8"?>
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+          <plist version="1.0"><dict>
+          <key>CFBundleExecutable</key><string>Eldoria</string>
+          <key>CFBundleIdentifier</key><string>com.raycastcorp.eldoria</string>
+          <key>CFBundleName</key><string>Eldoria</string>
+          <key>CFBundlePackageType</key><string>APPL</string>
+          <key>CFBundleShortVersionString</key><string>0.2.4</string>
+          <key>CFBundleVersion</key><string>24</string>
+          <key>LSMinimumSystemVersion</key><string>10.13.6</string>
+          </dict></plist>
+          PLIST
+          ditto -c -k --sequesterRsrc --keepParent "$OUT" "$OUT.zip"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Eldoria-0.2.4-macOS-Intel
+          path: Eldoria-0.2.4-macOS-Intel.zip
+          if-no-files-found: error
+
+  macos-arm64:
+    name: macOS ARM64 (11.0+)
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Configure and build
+        run: |
+          cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DCMAKE_OSX_ARCHITECTURES=arm64 -DCMAKE_OSX_DEPLOYMENT_TARGET=11.0 -DELDORIA_BUILD_LINUX=OFF -DELDORIA_BUILD_TESTS=OFF
+          cmake --build build --parallel
+      - name: Package app bundle
+        run: |
+          OUT="Eldoria-0.2.4-macOS-Apple-Silicon"
+          APP="$OUT/Eldoria.app"
+          mkdir -p "$APP/Contents/MacOS/assets" "$APP/Contents/Resources/ThirdPartyLicenses"
+          cp build/bin/eldoria "$APP/Contents/MacOS/Eldoria"
+          cp -R assets/. "$APP/Contents/MacOS/assets/"
+          cp docs/HISTORIA.md "$APP/Contents/Resources/HISTORIA.md"
+          cp docs/RELEASE_NOTES_0.2.4.md "$APP/Contents/Resources/RELEASE_NOTES_0.2.4.md"
+          cp docs/RELEASE_NOTES_0.2.4.md "$OUT/RELEASE_NOTES_0.2.4.md"
+          cp external/raylib-5.5/LICENSE "$APP/Contents/Resources/ThirdPartyLicenses/RAYLIB-LICENSE.txt"
+          cat > "$APP/Contents/Info.plist" <<'PLIST'
+          <?xml version="1.0" encoding="UTF-8"?>
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+          <plist version="1.0"><dict>
+          <key>CFBundleExecutable</key><string>Eldoria</string>
+          <key>CFBundleIdentifier</key><string>com.raycastcorp.eldoria</string>
+          <key>CFBundleName</key><string>Eldoria</string>
+          <key>CFBundlePackageType</key><string>APPL</string>
+          <key>CFBundleShortVersionString</key><string>0.2.4</string>
+          <key>CFBundleVersion</key><string>24</string>
+          <key>LSMinimumSystemVersion</key><string>11.0</string>
+          </dict></plist>
+          PLIST
+          ditto -c -k --sequesterRsrc --keepParent "$OUT" "$OUT.zip"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Eldoria-0.2.4-macOS-Apple-Silicon
+          path: Eldoria-0.2.4-macOS-Apple-Silicon.zip
+          if-no-files-found: error
+
+  android:
+    name: Android APK (celular)
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: android-actions/setup-android@v3
+        with:
+          cmdline-tools-version: '12266719'
+          accept-android-sdk-licenses: true
+          log-accepted-android-sdk-licenses: false
+          packages: ''
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.7'
+      - name: Install Android SDK packages
+        run: |
+          yes | sdkmanager --licenses >/dev/null
+          sdkmanager "platform-tools" "platforms;android-35" "ndk;26.3.11579264" "cmake;3.22.1"
+      - name: Build debug APK (instalável para teste)
+        working-directory: android
+        run: gradle --no-daemon assembleDebug
+      - name: Rename APK
+        run: |
+          mkdir -p dist-android
+          cp android/app/build/outputs/apk/debug/*.apk dist-android/Eldoria-0.2.4-Android.apk
+          ls -lh dist-android/
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Eldoria-0.2.4-Android-APK
+          path: dist-android/Eldoria-0.2.4-Android.apk
+          if-no-files-found: error

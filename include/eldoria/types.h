@@ -19,7 +19,7 @@
 #define ELDORIA_ATTACK_RANGE 2.35f
 
 #define ELDORIA_SAVE_MAGIC 0x454C444F
-#define ELDORIA_SAVE_VERSION 6
+#define ELDORIA_SAVE_VERSION 7
 
 typedef enum EldoriaGameState {
     ELDORIA_STATE_SPLASH = 0,
@@ -184,6 +184,11 @@ typedef struct EldoriaSettings {
     bool highQuality;
     bool shaderImportPending;
     char shaderPath[256];
+    /* Campos novos da 0.2.4 ficam no fim para migrar o save 0.2.3 (v6). */
+    int qualityPreset; /* EeQualityPreset: 0 Baixo, 1 Medio, 2 Alto */
+    int fpsLimit;      /* 30, 60 ou 120 */
+    bool showFps;
+    bool fullscreen;
 } EldoriaSettings;
 
 typedef struct EldoriaWorld {

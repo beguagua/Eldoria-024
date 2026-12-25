@@ -9,6 +9,7 @@
 #include "eldoria/types.h"
 #include "eldoria/cutscene_dialogue.h"
 #include "eldoria/net.h"
+#include "eldoria/engine.h"
 #include "next_engine/ne_core.h"
 #include <math.h>
 #include <stddef.h>
@@ -84,6 +85,12 @@ typedef struct EldoriaVisuals {
     Texture2D texWood;
     Texture2D texAurora;
     Texture2D texPetAtlas;
+    Texture2D texLeaves;
+    Texture2D texDirtPath;
+    Model modelTree024;
+    Model modelLantern024;
+    Model modelCrystal024;
+    Model modelCabin024;
     Texture2D texMaterialTiles[8];
     Texture2D texFaces[20];
     Model modelBeveledCube;
@@ -116,6 +123,17 @@ static Shader gWorldShader = {0};
 static bool gWorldShaderReady = false;
 static float gShaderTime = 0.0f;
 static EldoriaNetwork gNetwork = {0};
+/* Next Engine 2.0: estatisticas, qualidade dinamica e arvore de cena. */
+static EeFrameStats gFrameStats = {0};
+static EeDynamicQuality gDynamicQuality = {0};
+static EeNode gSceneRoot, gScenePlayer, gSceneWorld, gSceneHud;
+static bool gQaMode = false;
+static float gQaElapsed = 0.0f;
+static float gQaSeconds = 26.0f;
+static int gQaScreenshotStep = 0;
+static char gQaPendingScreenshot[512] = {0};
+static float gLastDynamicScale = 1.0f;
+static int gTextureMaxSize = 1024; /* definido pelo preset antes de carregar texturas */
 static NeEngine gNextEngine = {0};
 static EldoriaGame gAppGame = {0};
 static float gFrameAccumulator = 0.0f;
@@ -213,8 +231,25 @@ static Texture2D LoadTextureOptional(const char *path, Color fallbackA, Color fa
     // LoadTexture() usa o android_fopen/AAssetManager diretamente.
     texture = LoadTexture(path);
 #else
-    if (FileExists(path)) texture = LoadTexture(path);
+    if (FileExists(path)) {
+        /* Texturas 1920x1920 inteiras custam ~14 MB de VRAM cada. No Baixo
+         * reduz para 512 e no Medio para 1024 antes de subir para a GPU. */
+        Image image = LoadImage(path);
+        if (image.data != NULL) {
+            if (image.width > gTextureMaxSize || image.height > gTextureMaxSize) {
+                int newWidth = image.width > gTextureMaxSize ? gTextureMaxSize : image.width;
+                int newHeight = image.height > gTextureMaxSize ? gTextureMaxSize : image.height;
+                ImageResize(&image, newWidth, newHeight);
+            }
+            texture = LoadTextureFromImage(image);
+            UnloadImage(image);
+        }
+    }
 #endif
+    if (IsTextureValid(texture)) {
+        GenTextureMipmaps(&texture);
+        SetTextureFilter(texture, TEXTURE_FILTER_TRILINEAR);
+    }
     if (!IsTextureValid(texture)) {
         // Nunca deixe o material receber texture.id == 0: no OpenGL ES isso
         // costuma resultar em uma cena inteira preta. O fallback também mantém
@@ -229,9 +264,12 @@ static Texture2D LoadTextureOptional(const char *path, Color fallbackA, Color fa
 
 static void LoadVisualAssets(void)
 {
-    gVisuals.texGrass = LoadTextureOptional("assets/textures/grass_stylized.png", (Color){70, 132, 77, 255}, (Color){42, 92, 57, 255});
-    gVisuals.texStone = LoadTextureOptional("assets/textures/stone_stylized.png", (Color){112, 108, 102, 255}, (Color){69, 68, 70, 255});
-    gVisuals.texWood = LoadTextureOptional("assets/textures/wood_stylized.png", (Color){145, 92, 55, 255}, (Color){85, 49, 35, 255});
+    /* Texturas novas da 0.2.4 (512x512 tileaveis, geradas em tools/textures). */
+    gVisuals.texGrass = LoadTextureOptional(FileExists("assets/textures/grass_024.png") ? "assets/textures/grass_024.png" : "assets/textures/grass_stylized.png", (Color){70, 132, 77, 255}, (Color){42, 92, 57, 255});
+    gVisuals.texStone = LoadTextureOptional(FileExists("assets/textures/stone_024.png") ? "assets/textures/stone_024.png" : "assets/textures/stone_stylized.png", (Color){112, 108, 102, 255}, (Color){69, 68, 70, 255});
+    gVisuals.texWood = LoadTextureOptional(FileExists("assets/textures/wood_024.png") ? "assets/textures/wood_024.png" : "assets/textures/wood_stylized.png", (Color){145, 92, 55, 255}, (Color){85, 49, 35, 255});
+    gVisuals.texLeaves = LoadTextureOptional("assets/textures/leaves_024.png", (Color){52, 104, 62, 255}, (Color){34, 76, 48, 255});
+    gVisuals.texDirtPath = LoadTextureOptional("assets/textures/dirt_path_024.png", (Color){150, 122, 84, 255}, (Color){110, 88, 60, 255});
     gVisuals.texAurora = LoadTextureOptional("assets/textures/ore_aurora.png", (Color){62, 142, 170, 255}, (Color){178, 92, 206, 255});
     gVisuals.texPetAtlas = LoadTextureOptional("assets/textures/pet_atlas_015.png", (Color){25, 35, 40, 255}, (Color){12, 18, 23, 255});
     Image materialAtlas = LoadImage("assets/textures/material_atlas_015.png");
@@ -338,6 +376,14 @@ static void LoadVisualAssets(void)
     }
     if (gVisuals.modelPlayer.meshCount == 0 || gVisuals.animPlayerCount == 0)
         TraceLog(LOG_WARNING, "ELDORIA: modelo animado do protagonista indisponível; fallback visual ativo.");
+    /* Modelos low-poly da 0.2.4 feitos no Blender (tools/blender). */
+    if (FileExists("assets/models/eldoria_tree_024.glb")) gVisuals.modelTree024 = LoadModel("assets/models/eldoria_tree_024.glb");
+    if (FileExists("assets/models/eldoria_lantern_024.glb")) gVisuals.modelLantern024 = LoadModel("assets/models/eldoria_lantern_024.glb");
+    if (FileExists("assets/models/eldoria_crystal_024.glb")) gVisuals.modelCrystal024 = LoadModel("assets/models/eldoria_crystal_024.glb");
+    if (FileExists("assets/models/eldoria_cabin_024.glb")) gVisuals.modelCabin024 = LoadModel("assets/models/eldoria_cabin_024.glb");
+    TraceLog(LOG_INFO, "ELDORIA: modelos 0.2.4 arvore=%d lanterna=%d cristal=%d cabana=%d",
+        gVisuals.modelTree024.meshCount, gVisuals.modelLantern024.meshCount,
+        gVisuals.modelCrystal024.meshCount, gVisuals.modelCabin024.meshCount);
     gVisualAssetsReady = gVisuals.modelBeveledCube.meshCount > 0 &&
         gVisuals.modelBeveledCube.materialCount > 0 &&
         gVisuals.modelBeveledCube.materials != NULL &&
@@ -356,7 +402,7 @@ static void LoadWorldShader(const EldoriaSettings *settings)
     vertexPath = "assets/shaders/eldoria_realistic.vs";
 #endif
     bool packageAvailable = settings->shaderPath[0] == '\0' || FileExists(fragmentPath);
-    if (settings->shaderEnabled && packageAvailable) {
+    if (settings->shaderEnabled && ee_quality_profile(settings->qualityPreset).shaderAllowed && packageAvailable) {
         gWorldShader = LoadShader(vertexPath, fragmentPath);
         gWorldShaderReady = IsShaderValid(gWorldShader);
         if (!gWorldShaderReady) TraceLog(LOG_WARNING, "ELDORIA: shader inválido, usando iluminação compatível.");
@@ -377,6 +423,12 @@ static void UnloadVisualAssets(void)
     if (IsTextureValid(gVisuals.texWood)) UnloadTexture(gVisuals.texWood);
     if (IsTextureValid(gVisuals.texAurora)) UnloadTexture(gVisuals.texAurora);
     if (IsTextureValid(gVisuals.texPetAtlas)) UnloadTexture(gVisuals.texPetAtlas);
+    if (IsTextureValid(gVisuals.texLeaves)) UnloadTexture(gVisuals.texLeaves);
+    if (IsTextureValid(gVisuals.texDirtPath)) UnloadTexture(gVisuals.texDirtPath);
+    if (gVisuals.modelTree024.meshCount > 0) UnloadModel(gVisuals.modelTree024);
+    if (gVisuals.modelLantern024.meshCount > 0) UnloadModel(gVisuals.modelLantern024);
+    if (gVisuals.modelCrystal024.meshCount > 0) UnloadModel(gVisuals.modelCrystal024);
+    if (gVisuals.modelCabin024.meshCount > 0) UnloadModel(gVisuals.modelCabin024);
     for (int i = 0; i < 8; ++i) if (IsTextureValid(gVisuals.texMaterialTiles[i])) UnloadTexture(gVisuals.texMaterialTiles[i]);
     for (int i = 0; i < 20; i++) if (IsTextureValid(gVisuals.texFaces[i])) UnloadTexture(gVisuals.texFaces[i]);
     if (gVisuals.modelBeveledCube.meshCount > 0) UnloadModel(gVisuals.modelBeveledCube);
@@ -730,6 +782,36 @@ static void DefaultSettings(EldoriaSettings *settings)
     memset(settings, 0, sizeof(*settings));
     settings->shaderEnabled = false;
     settings->highQuality = false;
+#if defined(__APPLE__) && defined(__x86_64__)
+    /* Mac Intel antigo (ex.: iMac 2011) comeca leve; da para subir nas Opcoes. */
+    settings->qualityPreset = EE_QUALITY_LOW;
+#else
+    settings->qualityPreset = EE_QUALITY_MEDIUM;
+#endif
+    settings->fpsLimit = ee_quality_profile(settings->qualityPreset).targetFps;
+    settings->showFps = false;
+    settings->fullscreen = false;
+}
+
+static void SanitizeSettings(EldoriaSettings *settings)
+{
+    settings->qualityPreset = ee_quality_clamp(settings->qualityPreset);
+    if (settings->fpsLimit != 30 && settings->fpsLimit != 60 && settings->fpsLimit != 120)
+        settings->fpsLimit = ee_quality_profile(settings->qualityPreset).targetFps;
+    settings->highQuality = settings->qualityPreset == EE_QUALITY_HIGH;
+    if (!ee_quality_profile(settings->qualityPreset).shaderAllowed)
+        settings->shaderEnabled = false;
+    /* Override de QA/teste: ELDORIA_QUALITY=low|medium|high (ou 0|1|2). */
+    const char *qaQuality = getenv("ELDORIA_QUALITY");
+    if (qaQuality != NULL) {
+        if (strcmp(qaQuality, "low") == 0 || strcmp(qaQuality, "0") == 0) settings->qualityPreset = EE_QUALITY_LOW;
+        else if (strcmp(qaQuality, "high") == 0 || strcmp(qaQuality, "2") == 0) settings->qualityPreset = EE_QUALITY_HIGH;
+        else settings->qualityPreset = EE_QUALITY_MEDIUM;
+        settings->fpsLimit = ee_quality_profile(settings->qualityPreset).targetFps;
+        settings->highQuality = settings->qualityPreset == EE_QUALITY_HIGH;
+        if (!ee_quality_profile(settings->qualityPreset).shaderAllowed) settings->shaderEnabled = false;
+    }
+    if (getenv("ELDORIA_SHOW_FPS") != NULL) settings->showFps = true;
 }
 
 static void MakeWritableFilePath(char *out, size_t capacity, const char *filename)
@@ -750,7 +832,10 @@ static void SaveSettings(const EldoriaSettings *settings)
     MakeWritableFilePath(path, sizeof(path), "eldoria_settings.cfg");
     FILE *file = fopen(path, "wb");
     if (file == NULL) return;
-    fprintf(file, "shader=%d\nquality=%d\npath=%s\n", settings->shaderEnabled ? 1 : 0, settings->highQuality ? 1 : 0, settings->shaderPath);
+    fprintf(file, "shader=%d\nquality=%d\npreset=%d\nfps=%d\nshowfps=%d\nfullscreen=%d\npath=%s\n",
+        settings->shaderEnabled ? 1 : 0, settings->highQuality ? 1 : 0,
+        settings->qualityPreset, settings->fpsLimit,
+        settings->showFps ? 1 : 0, settings->fullscreen ? 1 : 0, settings->shaderPath);
     fclose(file);
 }
 
@@ -760,11 +845,15 @@ static void LoadSettings(EldoriaSettings *settings)
     char path[512];
     MakeWritableFilePath(path, sizeof(path), "eldoria_settings.cfg");
     FILE *file = fopen(path, "rb");
-    if (file == NULL) return;
+    if (file == NULL) { SanitizeSettings(settings); return; }
     char line[320];
     while (fgets(line, sizeof(line), file) != NULL) {
         if (strncmp(line, "shader=1", 8) == 0) settings->shaderEnabled = true;
-        if (strncmp(line, "quality=1", 9) == 0) settings->highQuality = true;
+        if (strncmp(line, "quality=1", 9) == 0) { settings->highQuality = true; settings->qualityPreset = EE_QUALITY_HIGH; }
+        if (strncmp(line, "preset=", 7) == 0) settings->qualityPreset = atoi(line + 7);
+        if (strncmp(line, "fps=", 4) == 0) settings->fpsLimit = atoi(line + 4);
+        if (strncmp(line, "showfps=1", 9) == 0) settings->showFps = true;
+        if (strncmp(line, "fullscreen=1", 12) == 0) settings->fullscreen = true;
         if (strncmp(line, "path=", 5) == 0) {
             size_t pathLength = strcspn(line + 5, "\r\n");
             if (pathLength >= sizeof(settings->shaderPath)) pathLength = sizeof(settings->shaderPath) - 1;
@@ -773,6 +862,7 @@ static void LoadSettings(EldoriaSettings *settings)
         }
     }
     fclose(file);
+    SanitizeSettings(settings);
 }
 
 static const char *PetName(EldoriaPetKind kind)
@@ -1033,7 +1123,7 @@ static EldoriaInput ReadInput(bool readMouse)
     in.craftingPressed = IsKeyPressed(KEY_C) || (gTouch.nowCrafting && !gTouch.previousCrafting);
     in.petPressed = IsKeyPressed(KEY_P) || (gTouch.nowPet && !gTouch.previousPet);
     in.craftOnePressed = IsKeyPressed(KEY_ONE); in.craftTwoPressed = IsKeyPressed(KEY_TWO); in.craftThreePressed = IsKeyPressed(KEY_THREE); in.craftFourPressed = IsKeyPressed(KEY_FOUR); in.craftFivePressed = IsKeyPressed(KEY_FIVE); in.craftSixPressed = IsKeyPressed(KEY_SIX); in.craftSevenPressed = IsKeyPressed(KEY_SEVEN); in.craftEightPressed = IsKeyPressed(KEY_EIGHT);
-    in.savePressed = IsKeyPressed(KEY_F5); in.quitPressed = IsKeyPressed(KEY_ESCAPE); return in;
+    in.savePressed = IsKeyPressed(KEY_F5); in.quitPressed = false; return in; /* ESC abre pausa/volta; nao fecha o jogo */
 }
 
 static bool TouchTapped(void) { return gTouch.nowAny && !gTouch.previousAny; }
@@ -1460,6 +1550,41 @@ static void DrawRealmTerrain(const EldoriaWorld *w)
             if(fabsf(y)>.25f) DrawBeveledCube((Vector3){x,y-.22f,z}, (Vector3){4,.45f+fabsf(y),4}, DEEP_MOSS, gVisuals.texStone);
         }
     }
+    {
+        /* Montanhas distantes em cor de neblina: dao profundidade sem custo
+         * de textura. Quantidade escala com o preset. */
+        int preset = gAppGame.settings.qualityPreset;
+        int mountains = preset == EE_QUALITY_LOW ? 10 : (preset == EE_QUALITY_HIGH ? 22 : 16);
+        Color far = w->realm == ELDORIA_REALM_FURNACE ? (Color){96,58,52,255} :
+                    w->realm == ELDORIA_REALM_COBALT ? (Color){64,88,138,255} :
+                    w->realm == ELDORIA_REALM_CAVES ? (Color){58,54,56,255} : (Color){86,122,116,255};
+        Color near = w->realm == ELDORIA_REALM_FURNACE ? (Color){74,44,40,255} :
+                     w->realm == ELDORIA_REALM_COBALT ? (Color){48,70,116,255} :
+                     w->realm == ELDORIA_REALM_CAVES ? (Color){46,43,45,255} : (Color){62,100,84,255};
+        for (int i = 0; i < mountains; i++) {
+            float a = (float)i / (float)mountains * 6.28318f + Hash01(i, 7, 31u) * 0.18f;
+            float dist = 46.0f + Hash01(i, 3, 17u) * 10.0f;
+            float hgt = 7.0f + Hash01(i, 11, 43u) * 8.0f;
+            Vector3 base = { cosf(a) * dist, RealmGround(w->realm, 0, 0) - 0.5f, sinf(a) * dist + 3.0f };
+            DrawCylinderEx(base, (Vector3){base.x, base.y + hgt, base.z},
+                6.5f + Hash01(i, 5, 23u) * 4.0f, 0.4f, 6, (i % 2) ? far : near);
+            if (w->realm == ELDORIA_REALM_VALLEY)
+                DrawCylinderEx((Vector3){base.x, base.y + hgt * 0.72f, base.z},
+                    (Vector3){base.x, base.y + hgt, base.z},
+                    2.0f, 0.4f, 6, ColorAlpha(IVORY, .85f)); /* topo claro/neve */
+        }
+    }
+    if(w->realm==ELDORIA_REALM_VALLEY){
+        /* Manchas de grama e caminho de terra: quebram o chao chapado. */
+        int patches = gAppGame.settings.qualityPreset == EE_QUALITY_LOW ? 18 : 34;
+        for (int i = 0; i < patches; i++) {
+            int x = (i * 19) % 57 - 28, z = (i * 29) % 61 - 24;
+            float y = TerrainHeight((float)x, (float)z);
+            Color c = (i % 3 == 0) ? (Color){96,124,66,255} : (i % 3 == 1) ? (Color){58,96,58,255} : WHITE;
+            DrawBeveledCube((Vector3){(float)x, y + 0.03f, (float)z},
+                (Vector3){2.6f + Hash01(x, z, 7u) * 2.0f, 0.06f, 2.6f + Hash01(z, x, 9u) * 2.0f}, c, (i % 3 == 2) ? gVisuals.texDirtPath : gVisuals.texGrass);
+        }
+    }
     if(w->realm==ELDORIA_REALM_CAVES){
         for(int i=0;i<24;i++){
             float a=i*0.74f;
@@ -1468,17 +1593,49 @@ static void DrawRealmTerrain(const EldoriaWorld *w)
         }
     }
 }
-static void DrawVegetation(const EldoriaWorld *w, bool highQuality)
+static void DrawVegetation(const EldoriaWorld *w, int vegetationCount)
 {
     if(w->realm!=ELDORIA_REALM_VALLEY)return;
-    int vegetationCount = highQuality ? 54 : 34;
     for(int i=0;i<vegetationCount;i++){
         int x=(i*17)%51-25,z=(i*23)%59-20;
         if(fabsf((float)x)<3&&z<10)continue;
         float y=TerrainHeight(x,z),s=.85f+Hash01(x,z,99u)*.65f;
-        // Árvores "fofas" quadradas
-        DrawBeveledCube((Vector3){(float)x, y+1.05f*s, (float)z}, (Vector3){0.4f*s, 2.1f*s, 0.4f*s}, CLAY, gVisuals.texWood);
-        DrawBeveledCube((Vector3){(float)x, y+2.25f*s, (float)z}, (Vector3){1.5f*s, 1.5f*s, 1.5f*s}, (Color){63,113,78,255}, gVisuals.texGrass);
+        float shade = 0.82f + Hash01(x, z, 55u) * 0.36f;
+        Color canopy = (Color){(unsigned char)(63*shade),(unsigned char)(118*shade),(unsigned char)(80*shade),255};
+        Color canopyTop = (Color){(unsigned char)(86*shade),(unsigned char)(148*shade),(unsigned char)(92*shade),255};
+        /* Sombra blob deslocada: leitura de direcao de luz sem shadow map. */
+        DrawCircle3D((Vector3){x + 0.55f*s, y + 0.06f, z + 0.35f*s}, 1.05f*s, (Vector3){1,0,0}, 90, ColorAlpha(BLACK, .26f));
+        if (gVisuals.modelTree024.meshCount > 0) {
+            float yaw = Hash01(x, z, 77u) * 360.0f;
+            DrawModelEx(gVisuals.modelTree024, (Vector3){(float)x, y, (float)z},
+                (Vector3){0,1,0}, yaw, (Vector3){s, s, s}, WHITE);
+            continue;
+        }
+        DrawBeveledCube((Vector3){(float)x, y+0.75f*s, (float)z}, (Vector3){0.46f*s, 1.5f*s, 0.46f*s}, CLAY, gVisuals.texWood);
+        DrawBeveledCube((Vector3){(float)x, y+1.55f*s, (float)z}, (Vector3){0.32f*s, 0.9f*s, 0.32f*s}, (Color){140,94,60,255}, gVisuals.texWood);
+        /* Copa em 3 camadas com tons diferentes: menos chapada que um cubo so. */
+        DrawBeveledCube((Vector3){(float)x, y+2.05f*s, (float)z}, (Vector3){1.65f*s, 1.05f*s, 1.65f*s}, canopy, gVisuals.texLeaves);
+        DrawBeveledCube((Vector3){x + 0.28f*s, y+2.62f*s, z - 0.18f*s}, (Vector3){1.22f*s, 0.9f*s, 1.22f*s}, canopyTop, gVisuals.texLeaves);
+        DrawBeveledCube((Vector3){x - 0.12f*s, y+3.12f*s, z + 0.1f*s}, (Vector3){0.78f*s, 0.68f*s, 0.78f*s}, canopyTop, gVisuals.texLeaves);
+        if (i % 4 == 0) /* frutinhas/luzes na copa */
+            DrawSphere((Vector3){x + 0.7f*s, y + 2.2f*s, z + 0.55f*s}, 0.11f*s, AMBER);
+    }
+    /* Flores, tufos e pedrinhas: variedade barata, escala com o preset. */
+    int details = vegetationCount;
+    static const Color flowerColors[4] = { {235,169,74,255}, {240,240,230,255}, {220,120,160,255}, {120,190,230,255} };
+    for (int i = 0; i < details; i++) {
+        int x = (i * 13) % 55 - 27, z = (i * 31) % 63 - 25;
+        float y = TerrainHeight((float)x, (float)z);
+        float fx = x + Hash01(x, z, 3u) * 1.6f - 0.8f;
+        float fz = z + Hash01(z, x, 5u) * 1.6f - 0.8f;
+        if (i % 3 == 2) {
+            DrawBeveledCube((Vector3){fx, y + 0.16f, fz}, (Vector3){0.42f, 0.32f, 0.42f},
+                (Color){128,130,128,255}, gVisuals.texStone);
+        } else {
+            DrawBeveledCube((Vector3){fx, y + 0.18f, fz}, (Vector3){0.09f, 0.36f, 0.09f},
+                (Color){62,112,66,255}, gVisuals.texGrass);
+            DrawSphere((Vector3){fx, y + 0.42f, fz}, 0.13f, flowerColors[i % 4]);
+        }
     }
 }
 
@@ -1495,6 +1652,11 @@ static void DrawResource(const EldoriaResourceNode *n)
     else if(n->kind==ELDORIA_RESOURCE_RUBYCORE) { c = RUBY; tex = gVisuals.texAurora; }
     else if(n->kind==ELDORIA_RESOURCE_CRYSTAL) { c = AURORA; tex = gVisuals.texAurora; }
     
+    if (n->kind == ELDORIA_RESOURCE_CRYSTAL && gVisuals.modelCrystal024.meshCount > 0) {
+        DrawModelEx(gVisuals.modelCrystal024, Vector3Add(n->position, (Vector3){0,-0.45f,0}),
+            (Vector3){0,1,0}, (float)GetTime() * 24.0f, (Vector3){0.9f,0.9f,0.9f}, WHITE);
+        return;
+    }
     DrawBeveledCube(n->position, (Vector3){0.6f, 0.6f, 0.6f}, c, tex);
 }
 
@@ -1604,6 +1766,42 @@ static void DrawCelebrationScene(const EldoriaGame *g)
     EndMode3D();
 }
 
+static void DrawSky(const EldoriaGame *g)
+{
+    int w = GetScreenWidth(), h = GetScreenHeight();
+    int preset = g->settings.qualityPreset;
+    Color top, mid, horizon;
+    if (g->world.realm == ELDORIA_REALM_FURNACE) {
+        top = (Color){58,30,36,255}; mid = (Color){122,56,44,255}; horizon = (Color){214,128,78,255};
+    } else if (g->world.realm == ELDORIA_REALM_COBALT) {
+        top = (Color){24,38,84,255}; mid = (Color){52,84,150,255}; horizon = (Color){150,190,220,255};
+    } else if (g->world.realm == ELDORIA_REALM_CAVES) {
+        top = (Color){16,16,22,255}; mid = (Color){38,36,44,255}; horizon = (Color){86,76,72,255};
+    } else {
+        top = (Color){62,118,158,255}; mid = (Color){126,182,196,255}; horizon = (Color){226,232,196,255};
+    }
+    DrawRectangleGradientV(0, 0, w, h * 55 / 100, top, mid);
+    DrawRectangleGradientV(0, h * 55 / 100, w, h * 45 / 100, mid, horizon);
+    if (g->world.realm == ELDORIA_REALM_CAVES) return;
+    /* Sol com halo (direcao de luz consistente com as sombras blob). */
+    int sunX = w * 78 / 100, sunY = h * 18 / 100;
+    DrawCircle(sunX, sunY, 74, ColorAlpha(AMBER, .14f));
+    DrawCircle(sunX, sunY, 46, ColorAlpha(AMBER, .20f));
+    DrawCircle(sunX, sunY, 27, ColorAlpha((Color){255,232,180,255}, .95f));
+    /* Nuvens achatadas derivando devagar; quantidade por preset. */
+    int clouds = preset == EE_QUALITY_LOW ? 4 : (preset == EE_QUALITY_HIGH ? 12 : 8);
+    float drift = fmodf((float)GetTime() * 4.0f, (float)(w + 320));
+    for (int i = 0; i < clouds; i++) {
+        float cx = fmodf(i * 211.0f + drift * (0.5f + Hash01(i, 2, 9u) * 0.7f), (float)(w + 320)) - 160.0f;
+        float cy = 36.0f + Hash01(i, 4, 13u) * h * 0.26f;
+        float cw = 90.0f + Hash01(i, 6, 21u) * 130.0f;
+        Color cloud = ColorAlpha(WHITE, g->world.realm == ELDORIA_REALM_FURNACE ? .20f : .34f);
+        DrawEllipse((int)cx, (int)cy, cw * 0.5f, cw * 0.13f, cloud);
+        DrawEllipse((int)(cx + cw * 0.22f), (int)(cy - cw * 0.07f), cw * 0.32f, cw * 0.11f, cloud);
+        DrawEllipse((int)(cx - cw * 0.24f), (int)(cy + cw * 0.03f), cw * 0.28f, cw * 0.09f, cloud);
+    }
+}
+
 static void DrawAtmosphere(const EldoriaGame *g)
 {
     int w = GetScreenWidth(), h = GetScreenHeight();
@@ -1612,6 +1810,25 @@ static void DrawAtmosphere(const EldoriaGame *g)
     DrawRectangle(0, h - 90, w, 90, ColorAlpha(BLACK, .12f));
     DrawCircle(w - 92, 92, 34, ColorAlpha(AMBER, .18f));
     DrawCircle(w - 92, 92, 22, ColorAlpha(IVORY, .12f));
+    /* Neblina de distancia: faixa clara no horizonte funde mundo e ceu. */
+    DrawRectangleGradientV(0, h * 42 / 100, w, h * 30 / 100,
+        ColorAlpha(IVORY, 0.0f), ColorAlpha(IVORY, .07f));
+    DrawRectangleGradientV(0, h * 72 / 100, w, h * 28 / 100,
+        ColorAlpha(IVORY, .07f), ColorAlpha(IVORY, 0.0f));
+    /* Color grading leve por reino (quente na Fornalha, frio no Cobalto). */
+    Color grade = g->world.realm == ELDORIA_REALM_FURNACE ? (Color){255,150,80,255} :
+                  g->world.realm == ELDORIA_REALM_COBALT ? (Color){90,140,255,255} :
+                  (Color){255,214,150,255};
+    BeginBlendMode(BLEND_ADDITIVE);
+    DrawRectangle(0, 0, w, h, ColorAlpha(grade, .045f));
+    EndBlendMode();
+    if (ee_quality_profile(g->settings.qualityPreset).vignette) {
+        /* Vinheta barata: 4 faixas translucidas, sem render target. */
+        DrawRectangleGradientV(0, 0, w, 64, ColorAlpha(BLACK, .28f), ColorAlpha(BLACK, 0.0f));
+        DrawRectangleGradientV(0, h - 64, w, 64, ColorAlpha(BLACK, 0.0f), ColorAlpha(BLACK, .30f));
+        DrawRectangleGradientH(0, 0, 64, h, ColorAlpha(BLACK, .24f), ColorAlpha(BLACK, 0.0f));
+        DrawRectangleGradientH(w - 64, 0, 64, h, ColorAlpha(BLACK, 0.0f), ColorAlpha(BLACK, .24f));
+    }
 }
 
 static void DrawPet(const EldoriaPet *pet)
@@ -1655,13 +1872,31 @@ static void DrawRemotePlayer(const EldoriaRemotePlayer *remote, const Camera3D *
     DrawText("JOGADOR", (int)label.x - 34, (int)label.y, 10, ColorAlpha(IVORY, .95f));
 }
 
+static bool WithinViewDistance(const EldoriaGame *g, Vector3 position, float viewDistance)
+{
+    float dx = position.x - g->player.position.x;
+    float dz = position.z - g->player.position.z;
+    return dx*dx + dz*dz <= viewDistance*viewDistance;
+}
+
 static void DrawWorld(const EldoriaGame *g)
 {
-    const EldoriaWorld *w=&g->world;DrawRealmTerrain(w);DrawVegetation(w, g->settings.highQuality);
-    for(int i=0;i<w->resourceCount;i++)if(w->resources[i].active)DrawResource(&w->resources[i]);
+    const EldoriaWorld *w=&g->world;
+    EeQualityProfile profile = ee_quality_profile(g->settings.qualityPreset);
+    float detailScale = gDynamicQuality.scale > 0.0f ? gDynamicQuality.scale : 1.0f;
+    float viewDistance = profile.viewDistance;
+    DrawRealmTerrain(w);
+    DrawVegetation(w, (int)(profile.vegetationCount * detailScale));
+    if (w->realm == ELDORIA_REALM_VALLEY && gVisuals.modelCabin024.meshCount > 0) {
+        DrawModelEx(gVisuals.modelCabin024, (Vector3){-11.0f, TerrainHeight(-11.0f, 12.0f), 12.0f},
+            (Vector3){0,1,0}, 24.0f, (Vector3){1.0f,1.0f,1.0f}, WHITE);
+        DrawModelEx(gVisuals.modelCabin024, (Vector3){13.0f, TerrainHeight(13.0f, 16.0f), 16.0f},
+            (Vector3){0,1,0}, -32.0f, (Vector3){0.9f,0.9f,0.9f}, WHITE);
+    }
+    for(int i=0;i<w->resourceCount;i++)if(w->resources[i].active && WithinViewDistance(g,w->resources[i].position,viewDistance))DrawResource(&w->resources[i]);
     for(int i=0;i<w->buildingCount;i++){
         const EldoriaBuilding *b=&w->buildings[i];
-        if(!b->active)continue;
+        if(!b->active || !WithinViewDistance(g,b->position,viewDistance))continue;
         if(b->kind==ELDORIA_BUILDING_PORTAL){
             Vector3 core=Vector3Add(b->position,(Vector3){0,.2f,0});
             DrawBeveledCube(b->position, (Vector3){1.6f, 2.7f, 1.6f}, (Color){30,44,49,255}, gVisuals.texStone);
@@ -1671,7 +1906,10 @@ static void DrawWorld(const EldoriaGame *g)
         } else if (b->kind == ELDORIA_BUILDING_LANTERN) {
             Vector3 core = Vector3Add(b->position, (Vector3){0, 0.72f, 0});
             float pulse = 0.5f + 0.5f * sinf((float)GetTime() * 2.3f);
-            if (gVisuals.modelCantoLantern.meshCount > 0)
+            if (gVisuals.modelLantern024.meshCount > 0)
+                DrawModelEx(gVisuals.modelLantern024, Vector3Add(b->position, (Vector3){0,-0.9f,0}), (Vector3){0,1,0}, 0.0f,
+                    (Vector3){1.0f,1.0f,1.0f}, WHITE);
+            else if (gVisuals.modelCantoLantern.meshCount > 0)
                 DrawModelEx(gVisuals.modelCantoLantern, b->position, (Vector3){0,1,0}, 0.0f,
                     (Vector3){1.0f,1.0f,1.0f}, WHITE);
             else {
@@ -1705,8 +1943,10 @@ static void DrawWorld(const EldoriaGame *g)
     }
     DrawPet(&g->pet);
     DrawRemotePlayer(EldoriaNetRemote(&gNetwork), &g->camera);
-    for(int i=0;i<w->enemyCount;i++)if(w->enemies[i].active)DrawEnemy(&w->enemies[i]);
-    for(int i=0;i<ELDORIA_MAX_PARTICLES;i++){const EldoriaParticle*p=&w->particles[i];float bob=sinf(w->timeOfDay*16+p->phase)*.35f;DrawSphere((Vector3){p->position.x,RealmGround(w->realm,p->position.x,p->position.z)+p->position.y+bob,p->position.z},.035f*p->scale,ColorAlpha(RealmAccent(w->realm),.55f));}
+    for(int i=0;i<w->enemyCount;i++)if(w->enemies[i].active && WithinViewDistance(g,w->enemies[i].position,viewDistance))DrawEnemy(&w->enemies[i]);
+    int particleCount = (int)(profile.particleCount * detailScale);
+    if (particleCount > ELDORIA_MAX_PARTICLES) particleCount = ELDORIA_MAX_PARTICLES;
+    for(int i=0;i<particleCount;i++){const EldoriaParticle*p=&w->particles[i];float bob=sinf(w->timeOfDay*16+p->phase)*.35f;DrawSphere((Vector3){p->position.x,RealmGround(w->realm,p->position.x,p->position.z)+p->position.y+bob,p->position.z},.035f*p->scale,ColorAlpha(RealmAccent(w->realm),.55f));}
 }
 
 static void DrawTouchControls(void)
@@ -1739,10 +1979,15 @@ static void DrawTouchControls(void)
 
 static void DrawHud(const EldoriaGame *g)
 {
-    int w=GetScreenWidth(),h=GetScreenHeight();Color accent=RealmAccent(g->world.realm);DrawRectangle(18,18,340,144,(Color){15,27,31,222});DrawText("ELDORIA",32,28,22,IVORY);DrawText(RealmName(g->world.realm),32,54,12,accent);DrawRectangle(32,77,225,10,(Color){54,68,68,255});DrawRectangle(32,77,(int)(225*g->player.health/g->player.maxHealth),10,CLAY);DrawRectangle(32,92,225,8,(Color){54,68,68,255});DrawRectangle(32,92,(int)(225*g->player.stamina/g->player.maxStamina),8,AURORA);DrawText(TextFormat("Vida %d/%d  •  Nv. %d  •  Lâmina %d",(int)g->player.health,(int)g->player.maxHealth,g->player.level,g->player.weaponTier),32,104,11,IVORY);DrawText(TextFormat("Fôlego %d/%d",(int)g->player.stamina,(int)g->player.maxStamina),32,120,10,AURORA);DrawText(TextFormat("Armadura: %s  •  Defesa %d%%",ArmorName(g->player.armorTier),(int)(ArmorDefense(g->player.armorTier)*100.0f)),32,136,10,ArmorColor(g->player.armorTier));
-    DrawRectangle(w-316,18,298,150,(Color){15,27,31,222});DrawText("CONTROLES",w-296,30,14,AMBER);DrawText("WASD mover • mouse olhar",w-296,53,11,IVORY);DrawText("F / clique atacar • E interagir",w-296,70,11,IVORY);DrawText("Q esquivar • Shift correr • B construir",w-296,87,11,AURORA);DrawText("C crafting • TAB inventário • F5 salvar",w-296,104,11,IVORY);DrawText(TextFormat("XP %d  •  Combo x%d",g->player.experience,gCombat.comboStep),w-296,127,11,accent); DrawText(TextFormat("Pet: %s  •  P trocar",PetName(g->pet.kind)),w-296,145,10,PetColor(g->pet.kind));
+    int w=GetScreenWidth(),h=GetScreenHeight();Color accent=RealmAccent(g->world.realm);DrawRectangle(18,18,340,144,(Color){15,27,31,222});DrawText("ELDORIA",32,28,22,IVORY);DrawText(RealmName(g->world.realm),32,54,12,accent);DrawRectangle(32,77,225,10,(Color){54,68,68,255});DrawRectangle(32,77,(int)(225*g->player.health/g->player.maxHealth),10,CLAY);DrawRectangle(32,92,225,8,(Color){54,68,68,255});DrawRectangle(32,92,(int)(225*g->player.stamina/g->player.maxStamina),8,AURORA);DrawText(TextFormat("Vida %d/%d  -  Nv. %d  -  Lâmina %d",(int)g->player.health,(int)g->player.maxHealth,g->player.level,g->player.weaponTier),32,104,11,IVORY);DrawText(TextFormat("Fôlego %d/%d",(int)g->player.stamina,(int)g->player.maxStamina),32,120,10,AURORA);DrawText(TextFormat("Armadura: %s  -  Defesa %d%%",ArmorName(g->player.armorTier),(int)(ArmorDefense(g->player.armorTier)*100.0f)),32,136,10,ArmorColor(g->player.armorTier));
+    DrawRectangle(w-316,18,298,150,(Color){15,27,31,222});DrawText("CONTROLES",w-296,30,14,AMBER);DrawText("WASD mover - mouse olhar",w-296,53,11,IVORY);DrawText("F / clique atacar - E interagir",w-296,70,11,IVORY);DrawText("Q esquivar - Shift correr - B construir",w-296,87,11,AURORA);DrawText("C crafting - TAB inventário - F5 salvar",w-296,104,11,IVORY);DrawText(TextFormat("XP %d  -  Combo x%d",g->player.experience,gCombat.comboStep),w-296,127,11,accent); DrawText(TextFormat("Pet: %s  -  P trocar",PetName(g->pet.kind)),w-296,145,10,PetColor(g->pet.kind));
     DrawRectangle(18,h-124,440,102,(Color){15,27,31,222});DrawText("QUESTA PRINCIPAL",32,h-110,12,AMBER);DrawText(g->quest.title,32,h-91,16,IVORY);DrawText(g->quest.description,32,h-69,11,accent);DrawText(g->quest.complete?"Objetivo concluído.":TextFormat("Progresso: %d/%d",g->quest.progress,g->quest.target),32,h-46,12,IVORY);
-    if(g->messageTimer>0){int tw=MeasureText(g->message,16);DrawRectangle((w-tw)/2-18,h-66,tw+36,34,(Color){15,27,31,235});DrawText(g->message,(w-tw)/2,h-56,16,IVORY);}DrawText(TextFormat("%s • Seed %llu",ELDORIA_PLATFORM_NAME,(unsigned long long)g->world.seed),18,h-21,10,(Color){210,215,190,190});
+    if(g->messageTimer>0){int tw=MeasureText(g->message,16);DrawRectangle((w-tw)/2-18,h-66,tw+36,34,(Color){15,27,31,235});DrawText(g->message,(w-tw)/2,h-56,16,IVORY);}DrawText(TextFormat("Eldoria %s - %s - Seed %llu",ELDORIA_VERSION,ELDORIA_PLATFORM_NAME,(unsigned long long)g->world.seed),18,h-21,10,(Color){210,215,190,190});
+    if (g->settings.showFps) {
+        DrawRectangle(w - 196, h - 58, 178, 40, ColorAlpha((Color){9,18,24,255}, .88f));
+        DrawText(TextFormat("%d FPS - %.1f ms", GetFPS(), ee_frame_stats_worst_ms(&gFrameStats)), w - 184, h - 50, 14, AMBER);
+        DrawText(TextFormat("Qualidade %s - limite %d", ee_quality_name(g->settings.qualityPreset), g->settings.fpsLimit), w - 184, h - 32, 10, AURORA);
+    }
 }
 
 #if defined(PLATFORM_ANDROID)
@@ -1769,24 +2014,32 @@ static void CyclePet(EldoriaGame *game)
     SetPet(game, next);
 }
 
+static void ApplyQualitySettings(EldoriaGame *game);
+
 static void DrawOptions(const EldoriaGame *g)
 {
     int w = GetScreenWidth(), h = GetScreenHeight();
+    EeQualityProfile profile = ee_quality_profile(g->settings.qualityPreset);
     DrawRectangleGradientV(0, 0, w, h, (Color){19, 52, 62, 255}, (Color){9, 18, 27, 255});
-    DrawRectangle(90, 62, w - 180, h - 124, ColorAlpha((Color){9, 18, 24, 255}, .94f));
-    DrawRectangleLines(90, 62, w - 180, h - 124, ColorAlpha(AURORA, .70f));
-    DrawText("OPÇÕES", 132, 98, 32, IVORY);
-    DrawText("Preferências locais da versão 0.1.5", 134, 138, 14, AURORA);
-    const char *shaderState = g->settings.shaderEnabled ? "ATIVADO" : "DESATIVADO";
-    const char *qualityState = g->settings.highQuality ? "ALTO" : "COMPATÍVEL";
-    DrawText(TextFormat("[1] Shader realista: %s", shaderState), 142, 214, 22, g->settings.shaderEnabled ? AMBER : IVORY);
-    DrawText(TextFormat("[2] Qualidade visual: %s", qualityState), 142, 264, 22, g->settings.highQuality ? AMBER : IVORY);
-    DrawText("[3] Importar pacote de shaders (.fs/.glsl)", 142, 314, 22, AURORA);
-    DrawText(g->settings.shaderPath[0] ? g->settings.shaderPath : "Nenhum pacote externo selecionado", 142, 350, 13, ColorAlpha(IVORY, .68f));
-    DrawText("O pacote é opcional: sem ele o jogo usa a iluminação compatível.", 142, 406, 14, ColorAlpha(IVORY, .76f));
-    DrawText("ENTER/ESPAÇO confirma • 1/2 alternam • 3 abre o gerenciador", 142, h - 132, 14, AMBER);
-    DrawText("ESC retorna", 142, h - 100, 14, ColorAlpha(IVORY, .70f));
-    DrawText(EldoriaNetStatus(&gNetwork), 142, h - 72, 13, ColorAlpha(AURORA, .82f));
+    DrawRectangle(60, 36, w - 120, h - 72, ColorAlpha((Color){9, 18, 24, 255}, .95f));
+    DrawRectangleLines(60, 36, w - 120, h - 72, ColorAlpha(AURORA, .70f));
+    DrawText("OPCOES", 96, 58, 30, IVORY);
+    DrawText(TextFormat("Eldoria %s - Next Engine 2.0", ELDORIA_VERSION), 98, 94, 13, AURORA);
+    int y = 128;
+    DrawText(TextFormat("[1] Qualidade: %s (%dx%d)", profile.name, profile.windowWidth, profile.windowHeight), 104, y, 20, AMBER); y += 40;
+    DrawText("    Baixo = iMac 2011 / 256 MB VRAM - resolucao vale ao reiniciar", 104, y, 12, ColorAlpha(IVORY, .72f)); y += 34;
+    DrawText(TextFormat("[2] Limite de FPS: %d", g->settings.fpsLimit), 104, y, 20, IVORY); y += 40;
+    DrawText(TextFormat("[3] Mostrar FPS: %s", g->settings.showFps ? "SIM" : "NAO"), 104, y, 20, IVORY); y += 40;
+    DrawText(TextFormat("[4] Tela cheia: %s (F11 tambem alterna)", g->settings.fullscreen ? "SIM" : "NAO"), 104, y, 20, IVORY); y += 40;
+    if (profile.shaderAllowed)
+        DrawText(TextFormat("[5] Shader realista: %s", g->settings.shaderEnabled ? "ATIVADO" : "DESATIVADO"), 104, y, 20, g->settings.shaderEnabled ? AMBER : IVORY);
+    else
+        DrawText("[5] Shader realista: desligado no Baixo (economia de VRAM)", 104, y, 16, ColorAlpha(IVORY, .62f));
+    y += 40;
+    DrawText("[6] Importar pacote de shaders (.fs/.glsl)", 104, y, 18, AURORA); y += 30;
+    DrawText(g->settings.shaderPath[0] ? g->settings.shaderPath : "Nenhum pacote externo selecionado", 104, y, 12, ColorAlpha(IVORY, .68f));
+    DrawText("1-6 alternam - ESC volta ao menu", 104, h - 80, 14, AMBER);
+    DrawText(EldoriaNetStatus(&gNetwork), 104, h - 58, 12, ColorAlpha(AURORA, .82f));
 }
 
 static void ApplyShaderSettings(EldoriaGame *game)
@@ -1830,12 +2083,26 @@ static void BeginShaderPick(void)
 #endif
 }
 
+static void ApplyQualitySettings(EldoriaGame *game)
+{
+    SanitizeSettings(&game->settings);
+    SetTargetFPS(game->settings.fpsLimit);
+    UnloadWorldShader();
+    LoadWorldShader(&game->settings);
+    SaveSettings(&game->settings);
+    EeQualityProfile profile = ee_quality_profile(game->settings.qualityPreset);
+    SetMessage(game, TextFormat("Qualidade %s (%dx%d ao reiniciar).", profile.name, profile.windowWidth, profile.windowHeight));
+}
+
 static void UpdateOptions(EldoriaGame *game)
 {
-    if (IsKeyPressed(KEY_ESCAPE)) { game->state = ELDORIA_STATE_MENU; return; }
-    if (IsKeyPressed(KEY_ONE)) { game->settings.shaderEnabled = !game->settings.shaderEnabled; ApplyShaderSettings(game); }
-    if (IsKeyPressed(KEY_TWO)) { game->settings.highQuality = !game->settings.highQuality; SaveSettings(&game->settings); SetMessage(game, game->settings.highQuality ? "Qualidade alta ativada." : "Perfil compatível ativado."); }
-    if (IsKeyPressed(KEY_THREE)) BeginShaderPick();
+    if (IsKeyPressed(KEY_ESCAPE) || IsKeyPressed(KEY_ENTER)) { game->state = ELDORIA_STATE_MENU; return; }
+    if (IsKeyPressed(KEY_ONE)) { game->settings.qualityPreset = ee_quality_next(game->settings.qualityPreset); ApplyQualitySettings(game); }
+    if (IsKeyPressed(KEY_TWO)) { game->settings.fpsLimit = ee_fps_limit_next(game->settings.fpsLimit); ApplyQualitySettings(game); }
+    if (IsKeyPressed(KEY_THREE)) { game->settings.showFps = !game->settings.showFps; SaveSettings(&game->settings); }
+    if (IsKeyPressed(KEY_FOUR)) { game->settings.fullscreen = !game->settings.fullscreen; ToggleFullscreen(); SaveSettings(&game->settings); }
+    if (IsKeyPressed(KEY_FIVE)) { game->settings.shaderEnabled = !game->settings.shaderEnabled; ApplyShaderSettings(game); }
+    if (IsKeyPressed(KEY_SIX)) BeginShaderPick();
 #if defined(PLATFORM_ANDROID)
     if (gShaderPickerPending && FileExists("eldoria_imported_shader.fs")) {
         snprintf(game->settings.shaderPath, sizeof(game->settings.shaderPath), "%s", "eldoria_imported_shader.fs");
@@ -1853,12 +2120,12 @@ static void UpdateOptions(EldoriaGame *game)
 #endif
     if (TouchTapped()) {
         Vector2 point = GetTouchPosition(0);
-        if (CheckCollisionPointRec(point, (Rectangle){128, 190, 560, 48})) { game->settings.shaderEnabled = !game->settings.shaderEnabled; ApplyShaderSettings(game); }
-        else if (CheckCollisionPointRec(point, (Rectangle){128, 248, 560, 48})) { game->settings.highQuality = !game->settings.highQuality; SaveSettings(&game->settings); SetMessage(game, game->settings.highQuality ? "Qualidade alta ativada." : "Perfil compatível ativado."); }
-        else if (CheckCollisionPointRec(point, (Rectangle){128, 298, 610, 64})) BeginShaderPick();
-        else if (point.y > GetScreenHeight() - 160) game->state = ELDORIA_STATE_MENU;
+        int row = (int)((point.y - 120.0f) / 40.0f);
+        if (point.x >= 90 && row == 0) { game->settings.qualityPreset = ee_quality_next(game->settings.qualityPreset); ApplyQualitySettings(game); }
+        else if (point.x >= 90 && row == 2) { game->settings.fpsLimit = ee_fps_limit_next(game->settings.fpsLimit); ApplyQualitySettings(game); }
+        else if (point.x >= 90 && row == 3) { game->settings.showFps = !game->settings.showFps; SaveSettings(&game->settings); }
+        else if (point.y > GetScreenHeight() - 90) game->state = ELDORIA_STATE_MENU;
     }
-    if (IsKeyPressed(KEY_ENTER) || IsKeyPressed(KEY_SPACE)) game->state = ELDORIA_STATE_MENU;
 }
 
 static int NetworkPortValue(void)
@@ -1930,7 +2197,7 @@ static void DrawMultiplayer(const EldoriaGame *g)
     DrawText("No host: encaminhe a porta escolhida no roteador ou use a mesma rede.", 128, 486, 13, ColorAlpha(IVORY, .74f));
     DrawText("Em outra rede, o convidado deve usar o IP público do host.", 128, 510, 13, ColorAlpha(IVORY, .74f));
     DrawText(EldoriaNetStatus(&gNetwork), 128, h - 114, 15, AMBER);
-    DrawText("TAB alterna campo • ENTER hospeda • J conecta • ESC retorna", 128, h - 78, 14, ColorAlpha(IVORY, .72f));
+    DrawText("TAB alterna campo - ENTER hospeda - J conecta - ESC retorna", 128, h - 78, 14, ColorAlpha(IVORY, .72f));
 }
 
 static void UpdateMultiplayer(EldoriaGame *game)
@@ -1952,7 +2219,7 @@ static void UpdateMultiplayer(EldoriaGame *game)
 
 static void DrawCrafting(const EldoriaGame *g)
 {
-    int w=GetScreenWidth(),h=GetScreenHeight();DrawRectangle(150,90,w-300,h-180,(Color){13,24,29,246});DrawText("BANCADA DE CRAFTING",190,130,28,IVORY);DrawText("Pressione 1–8 para criar • C para fechar",190,168,14,AURORA);DrawText("1  Poção de Aurora       2 madeira + 1 baga",190,220,18,AMBER);DrawText("2  Espada de Aurora      3 cristal + 2 Ferro Vivo",190,260,18,AMBER);DrawText("3  Chave de Portal       3 Ferro Vivo + 2 cristal",190,300,18,AMBER);DrawText("4  Lâmina Rubra          4 Cobalto Astral + 1 Núcleo Rubro",190,340,18,AMBER);DrawText("5  Couraça de Aurora     4 cristal + 2 madeira",190,382,16,ArmorColor(1));DrawText("6  Armadura de Ferro     5 ferro + 2 pedra",190,414,16,ArmorColor(2));DrawText("7  Égide de Cobalto      6 cobalto + 3 ferro",190,446,16,ArmorColor(3));DrawText("8  Placa Rubra           6 núcleo + 3 cobalto",190,478,16,ArmorColor(4));DrawText(TextFormat("Madeira %d  Pedra %d  Cristal %d  Ferro %d  Cobalto %d  Núcleo %d",CountItem(&g->player,ELDORIA_RESOURCE_WOOD),CountItem(&g->player,ELDORIA_RESOURCE_STONE),CountItem(&g->player,ELDORIA_RESOURCE_CRYSTAL),CountItem(&g->player,ELDORIA_RESOURCE_IRON),CountItem(&g->player,ELDORIA_RESOURCE_COBALT),CountItem(&g->player,ELDORIA_RESOURCE_RUBYCORE)),190,h-145,13,IVORY);
+    int w=GetScreenWidth(),h=GetScreenHeight();int x=w>760?150:60;DrawRectangle(x,48,w-2*x,h-96,(Color){13,24,29,246});DrawText("BANCADA DE CRAFTING",x+34,72,26,IVORY);DrawText("Pressione 1-8 para criar - C para fechar",x+34,106,14,AURORA);DrawText("1  Pocao de Aurora       2 madeira + 1 baga",x+34,142,17,AMBER);DrawText("2  Espada de Aurora      3 cristal + 2 Ferro Vivo",x+34,174,17,AMBER);DrawText("3  Chave de Portal       3 Ferro Vivo + 2 cristal",x+34,206,17,AMBER);DrawText("4  Lamina Rubra          4 Cobalto Astral + 1 Nucleo Rubro",x+34,238,17,AMBER);DrawText("5  Couraca de Aurora     4 cristal + 2 madeira",x+34,272,15,ArmorColor(1));DrawText("6  Armadura de Ferro     5 ferro + 2 pedra",x+34,300,15,ArmorColor(2));DrawText("7  Egide de Cobalto      6 cobalto + 3 ferro",x+34,328,15,ArmorColor(3));DrawText("8  Placa Rubra           6 nucleo + 3 cobalto",x+34,356,15,ArmorColor(4));DrawText(TextFormat("Madeira %d  Pedra %d  Cristal %d  Ferro %d  Cobalto %d  Nucleo %d",CountItem(&g->player,ELDORIA_RESOURCE_WOOD),CountItem(&g->player,ELDORIA_RESOURCE_STONE),CountItem(&g->player,ELDORIA_RESOURCE_CRYSTAL),CountItem(&g->player,ELDORIA_RESOURCE_IRON),CountItem(&g->player,ELDORIA_RESOURCE_COBALT),CountItem(&g->player,ELDORIA_RESOURCE_RUBYCORE)),x+34,h-92,13,IVORY);
 }
 
 static void DrawRaycastSplash(float time)
@@ -2139,7 +2406,7 @@ static void DrawStoryPage(void)
         if (lineLength > 0) { DrawText(line, 88, y, 18, ColorAlpha(IVORY, .90f)); y += 28; }
     }
     DrawText(TextFormat("%d / %d", gStoryPage + 1, (int)(sizeof(gStoryTitles)/sizeof(gStoryTitles[0]))), 88, h-110, 14, AURORA);
-    DrawText("← / → ou A / D para ler • ESC para voltar ao menu", 88, h-80, 15, AMBER);
+    DrawText("← / → ou A / D para ler - ESC para voltar ao menu", 88, h-80, 15, AMBER);
 }
 
 static void UpdateStoryPage(EldoriaGame *game)
@@ -2157,22 +2424,27 @@ static void UpdateStoryPage(EldoriaGame *game)
 
 static void DrawMainMenu(const EldoriaGame *g)
 {
-    static const char *items[] = { "INICIAR JORNADA", "CONTINUAR", "MULTIPLAYER ONLINE", "OPÇÕES", "HISTÓRIA DE ELDORIA", "CONTROLES", "SAIR" };
+    static const char *items[] = { "INICIAR JORNADA", "CONTINUAR", "MULTIPLAYER ONLINE", "OPCOES", "HISTORIA DE ELDORIA", "CONTROLES", "SAIR" };
     int w = GetScreenWidth(), h = GetScreenHeight();
+    float pulse = 0.5f + 0.5f * sinf((float)GetTime() * 1.6f);
     DrawRectangleGradientV(0, 0, w, h, (Color){24,64,70,255}, (Color){10,21,29,255});
-    for (int i = 0; i < 20; ++i) DrawCircle((i * 173) % w, 55 + (i * 97) % h, 1.5f, ColorAlpha(AURORA, 0.22f));
-    DrawText("ELDORIA", 86, 106, 64, IVORY);
-    DrawText("ECOS DAS TRÊS FENDAS  •  devbeta 0.2.3", 91, 178, 18, AURORA);
-    DrawText("RAYCAST CORP", 91, 210, 14, AMBER);
+    for (int i = 0; i < 28; ++i) DrawCircle((i * 173) % w, 40 + (i * 97) % h, 1.5f, ColorAlpha(AURORA, 0.20f));
+    /* Lanterna do Canto: brilho barato, sem textura extra. */
+    DrawCircle(w - 170, 150, 92.0f + pulse * 8.0f, ColorAlpha(AMBER, .10f));
+    DrawCircle(w - 170, 150, 46.0f, ColorAlpha(AMBER, .16f));
+    DrawCircleLines(w - 170, 150, 46.0f, ColorAlpha(AMBER, .65f));
+    DrawText("ELDORIA", 72, 52, 58, IVORY);
+    DrawText(TextFormat("ECOS DAS TRES FENDAS  -  versao %s", ELDORIA_VERSION), 77, 120, 17, AURORA);
+    DrawText("RAYCAST CORP  -  Next Engine 2.0", 77, 146, 13, AMBER);
     for (int i = 0; i < 7; ++i) {
-        int y = 250 + i * 42;
+        int y = 186 + i * 38;
         bool selected = g->menuSelection == i;
-        if (selected) DrawRectangle(84, y - 8, 470, 42, ColorAlpha(AURORA, 0.22f));
-        DrawText(selected ? ">" : " ", 96, y, 24, selected ? AMBER : IVORY);
-        DrawText(items[i], 130, y, 24, selected ? AMBER : IVORY);
+        if (selected) DrawRectangleRounded((Rectangle){70, (float)(y - 7), 440, 38}, 0.35f, 8, ColorAlpha(AURORA, 0.24f));
+        DrawText(selected ? ">" : " ", 84, y, 22, selected ? AMBER : IVORY);
+        DrawText(items[i], 116, y, 22, selected ? AMBER : IVORY);
     }
-    DrawText("Setas ou W/S para selecionar • ENTER para confirmar", 90, h - 58, 14, ColorAlpha(IVORY, 0.78f));
-    DrawText("primeira pessoa: WASD move, mouse olha", 90, h - 55, 12, ColorAlpha(AURORA, 0.62f));
+    DrawText(TextFormat("Qualidade: %s  -  WASD move, mouse olha, ESC pausa", ee_quality_name(g->settings.qualityPreset)), 74, h - 42, 13, ColorAlpha(IVORY, 0.82f));
+    DrawText("Setas ou W/S selecionam - ENTER confirma", 74, h - 22, 12, ColorAlpha(AURORA, 0.72f));
 }
 
 static void UpdateMainMenu(EldoriaGame *g)
@@ -2181,8 +2453,8 @@ static void UpdateMainMenu(EldoriaGame *g)
     if (IsKeyPressed(KEY_UP) || IsKeyPressed(KEY_W)) g->menuSelection = (g->menuSelection + 6) % 7;
     if (TouchTapped()) {
         Vector2 point = GetTouchPosition(0);
-        if (point.x >= 70 && point.x <= 560 && point.y >= 220 && point.y <= 550) {
-            g->menuSelection = (int)((point.y - 220) / 42.0f);
+        if (point.x >= 60 && point.x <= 520 && point.y >= 180 && point.y <= 460) {
+            g->menuSelection = (int)((point.y - 180) / 38.0f);
             if (g->menuSelection < 0) g->menuSelection = 0;
             if (g->menuSelection > 6) g->menuSelection = 6;
         }
@@ -2221,6 +2493,27 @@ static bool LoadGame(EldoriaGame *g)
     bool ok = fread(&magic, sizeof magic, 1, file) == 1 && fread(&version, sizeof version, 1, file) == 1 && magic == ELDORIA_SAVE_MAGIC;
     if (ok && version == ELDORIA_SAVE_VERSION) {
         ok = fread(g, sizeof *g, 1, file) == 1;
+    } else if (ok && version == 6) {
+        /* Save 0.2.3: mesmo layout, sem os campos novos no fim das opcoes. */
+        EldoriaSettings migrated;
+        DefaultSettings(&migrated);
+        memset(g, 0, sizeof(*g));
+        /* Le exatamente o payload do arquivo (menor que o struct novo). */
+        long payload = 0;
+        if (fseek(file, 0, SEEK_END) == 0) { payload = ftell(file) - 8; fseek(file, 8, SEEK_SET); }
+        ok = payload > 0 && (size_t)payload <= sizeof(*g) && fread(g, (size_t)payload, 1, file) == 1;
+        if (ok) {
+            bool oldShader = g->settings.shaderEnabled;
+            bool oldHigh = g->settings.highQuality;
+            char oldPath[256];
+            snprintf(oldPath, sizeof(oldPath), "%s", g->settings.shaderPath);
+            LoadSettings(&g->settings);
+            g->settings.shaderEnabled = oldShader;
+            if (oldHigh && g->settings.qualityPreset < EE_QUALITY_HIGH) g->settings.qualityPreset = EE_QUALITY_HIGH;
+            if (oldPath[0]) snprintf(g->settings.shaderPath, sizeof(g->settings.shaderPath), "%s", oldPath);
+            SanitizeSettings(&g->settings);
+            (void)migrated;
+        }
     } else if (ok && version == 5) {
         /* O prefixo do save 0.1.4 termina antes dos campos de pets/opções. */
         memset(g, 0, sizeof(*g));
@@ -2233,8 +2526,77 @@ static bool LoadGame(EldoriaGame *g)
         ok = false;
     }
     fclose(file);
-    if (ok) SetMessage(g, version == 5 ? "Jogo 0.1.4 migrado para 0.1.5." : "Jogo carregado.");
+    if (ok) SetMessage(g, version == 5 ? "Jogo antigo migrado." : (version == 6 ? "Save 0.2.3 migrado para 0.2.4." : "Jogo carregado."));
     return ok;
+}
+
+static void DrawPause(const EldoriaGame *g)
+{
+    int w = GetScreenWidth(), h = GetScreenHeight();
+    DrawRectangle(0, 0, w, h, ColorAlpha((Color){5,13,19,255}, .62f));
+    int pw = 420, ph = 300, px = (w - pw) / 2, py = (h - ph) / 2;
+    DrawRectangleRounded((Rectangle){(float)px, (float)py, (float)pw, (float)ph}, 0.08f, 10, ColorAlpha((Color){13,24,29,255}, .96f));
+    DrawRectangleRoundedLines((Rectangle){(float)px, (float)py, (float)pw, (float)ph}, 0.08f, 10, ColorAlpha(AURORA, .75f));
+    DrawText("PAUSA", px + 36, py + 28, 32, IVORY);
+    DrawText(TextFormat("Eldoria %s - %s", ELDORIA_VERSION, RealmName(g->world.realm)), px + 38, py + 70, 13, AURORA);
+    DrawText("ESC / ENTER  continuar", px + 38, py + 112, 18, AMBER);
+    DrawText("F5  salvar jogo", px + 38, py + 146, 18, IVORY);
+    DrawText("M  voltar ao menu (salva antes)", px + 38, py + 180, 18, IVORY);
+    DrawText("Q  sair do jogo (salva antes)", px + 38, py + 214, 18, IVORY);
+    DrawText(TextFormat("Qualidade %s - limite %d FPS", ee_quality_name(g->settings.qualityPreset), g->settings.fpsLimit), px + 38, py + 256, 12, ColorAlpha(AURORA, .85f));
+}
+
+/* Modo QA (ELDORIA_QA=1): roteiro automatico p/ testar e gravar video.
+ * Menu -> Opcoes -> gameplay -> inventario -> crafting -> pausa -> 3a pessoa.
+ * Screenshots em ELDORIA_QA_DIR (padrao: pasta atual). Nao afeta o jogo normal. */
+static void QaScreenshot(const char *name)
+{
+    const char *dir = getenv("ELDORIA_QA_DIR");
+    char path[512];
+    if (dir != NULL && dir[0]) snprintf(path, sizeof(path), "%s/%s", dir, name);
+    else snprintf(path, sizeof(path), "%s", name);
+    /* Adia para depois do EndDrawing: capturar no meio do frame pega so o fundo. */
+    snprintf(gQaPendingScreenshot, sizeof(gQaPendingScreenshot), "%s", path);
+}
+
+static void UpdateQaScript(EldoriaGame *game, float dt)
+{
+    if (!gQaMode) return;
+    gQaElapsed += dt;
+    float t = gQaElapsed;
+    static const struct { float at; const char *file; } shots[] = {
+        {1.5f, "qa-01-menu.png"}, {4.5f, "qa-02-opcoes.png"}, {10.0f, "qa-03-gameplay.png"},
+        {17.0f, "qa-04-inventario.png"}, {19.0f, "qa-05-crafting.png"},
+        {21.0f, "qa-06-pausa.png"}, {24.0f, "qa-07-terceira-pessoa.png"}
+    };
+    if (gQaScreenshotStep < 7 && t >= shots[gQaScreenshotStep].at) {
+        QaScreenshot(shots[gQaScreenshotStep].file);
+        gQaScreenshotStep++;
+    }
+    if (t < 3.0f) game->state = ELDORIA_STATE_MENU;
+    else if (t < 6.0f) {
+        game->state = ELDORIA_STATE_OPTIONS;
+        game->player.position = (Vector3){-7.0f, TerrainHeight(-7.0f, -7.0f) + 1.0f, -7.0f};
+        game->player.yaw = 0.45f; game->player.pitch = -0.08f;
+    }
+    else if (t < 16.0f) {
+        game->state = ELDORIA_STATE_PLAYING;
+        game->input.move = (Vector2){0.0f, 1.0f};
+        game->player.yaw += sinf(t * 0.55f) * dt * 0.35f;
+        if ((t > 9.0f && t < 9.2f) || (t > 12.0f && t < 12.2f)) game->input.attackPressed = true;
+        if (t > 13.5f && t < 13.7f) game->input.interactPressed = true;
+    }
+    else if (t < 18.0f) game->state = ELDORIA_STATE_INVENTORY;
+    else if (t < 20.0f) game->state = ELDORIA_STATE_CRAFTING;
+    else if (t < 22.0f) game->state = ELDORIA_STATE_PAUSED;
+    else if (t < gQaSeconds) {
+        game->state = ELDORIA_STATE_PLAYING;
+        gThirdPersonView = true;
+        game->input.move = (Vector2){0.35f, 1.0f};
+        game->player.yaw += dt * 0.22f;
+    } else {
+        game->input.quitPressed = true;
+    }
 }
 
 static bool EldoriaAppInit(void)
@@ -2249,18 +2611,32 @@ static bool EldoriaAppInit(void)
         TraceLog(LOG_INFO, "ELDORIA: CWD alterado para %s", app->activity->internalDataPath);
     }
 #endif
-    TraceLog(LOG_INFO, "ELDORIA: Iniciando main...");
-    NeConfig engineConfig = ne_config_default(NE_QUALITY_COMPATIBLE,
-        ELDORIA_DEFAULT_WIDTH, ELDORIA_DEFAULT_HEIGHT, ELDORIA_TITLE);
+    TraceLog(LOG_INFO, "ELDORIA: Iniciando Eldoria %s (Next Engine 2.0)...", ELDORIA_VERSION);
+    gQaMode = getenv("ELDORIA_QA") != NULL;
+    if (gQaMode && getenv("ELDORIA_QA_SECONDS") != NULL) {
+        gQaSeconds = (float)atof(getenv("ELDORIA_QA_SECONDS"));
+        if (gQaSeconds < 5.0f) gQaSeconds = 5.0f;
+    }
+    EldoriaSettings bootSettings;
+    LoadSettings(&bootSettings);
+    if (gQaMode) bootSettings.showFps = true;
+    EeQualityProfile bootProfile = ee_quality_profile(bootSettings.qualityPreset);
+    gTextureMaxSize = bootSettings.qualityPreset == EE_QUALITY_LOW ? 512 :
+        (bootSettings.qualityPreset == EE_QUALITY_HIGH ? 2048 : 1024);
+    NeConfig engineConfig = ne_config_default(
+        bootSettings.qualityPreset == EE_QUALITY_HIGH ? NE_QUALITY_HIGH : NE_QUALITY_COMPATIBLE,
+        bootProfile.windowWidth, bootProfile.windowHeight, ELDORIA_TITLE);
 #if defined(ELDORIA_IOS)
     engineConfig.windowWidth = 0;
     engineConfig.windowHeight = 0;
     engineConfig.allowResize = false;
 #endif
     engineConfig.vsync = true;
-    engineConfig.targetFps = ELDORIA_TARGET_FPS;
-    engineConfig.msaa = 0;
-    TraceLog(LOG_INFO, "ELDORIA: Inicializando Next Engine em %dx%d...", ELDORIA_DEFAULT_WIDTH, ELDORIA_DEFAULT_HEIGHT);
+    engineConfig.targetFps = bootSettings.fpsLimit;
+    engineConfig.msaa = bootProfile.msaa;
+    TraceLog(LOG_INFO, "ELDORIA: Qualidade %s, janela %dx%d, limite %d FPS, MSAA %d.",
+        bootProfile.name, bootProfile.windowWidth, bootProfile.windowHeight,
+        bootSettings.fpsLimit, bootProfile.msaa);
     if (!ne_init(&gNextEngine, &engineConfig)) return false;
     TraceLog(LOG_INFO, "ELDORIA: Janela inicializada.");
     TraceLog(LOG_INFO, "ELDORIA: Carregando assets de áudio...");
@@ -2269,9 +2645,23 @@ static bool EldoriaAppInit(void)
     LoadVisualAssets();
     TraceLog(LOG_INFO, "ELDORIA: Assets carregados.");
     InitGame(&gAppGame);
+    gAppGame.settings = bootSettings; /* preserva preset/FPS/QA da inicializacao */
     EldoriaNetInit(&gNetwork);
     LoadWorldShader(&gAppGame.settings);
-    gAppGame.state = ELDORIA_STATE_SPLASH;
+    ee_frame_stats_init(&gFrameStats);
+    ee_dynamic_quality_init(&gDynamicQuality);
+    gLastDynamicScale = 1.0f;
+    /* Arvore de cena da Next Engine 2.0 (referencia Godot 3.5). */
+    ee_node_init(&gSceneRoot, "Eldoria");
+    ee_node_init(&gScenePlayer, "Jogador");
+    ee_node_init(&gSceneWorld, "Mundo");
+    ee_node_init(&gSceneHud, "HUD");
+    ee_node_add_child(&gSceneRoot, &gSceneWorld);
+    ee_node_add_child(&gSceneRoot, &gScenePlayer);
+    ee_node_add_child(&gSceneRoot, &gSceneHud);
+    if (bootSettings.fullscreen && !gQaMode) ToggleFullscreen();
+    SetTargetFPS(bootSettings.fpsLimit);
+    gAppGame.state = gQaMode ? ELDORIA_STATE_MENU : ELDORIA_STATE_SPLASH;
     gAppGame.introTimer = 0.0f;
     gFrameAccumulator = 0.0f;
 
@@ -2284,7 +2674,28 @@ static void EldoriaAppUpdate(void)
     if (!gAppInitialized) return;
         ne_tick(&gNextEngine);
         float dt = ClampFloat(gNextEngine.deltaTime, 0.0f, 0.1f);
+        ee_frame_stats_push(&gFrameStats, gNextEngine.deltaTime);
+        if (IsKeyPressed(KEY_F11)) {
+            gAppGame.settings.fullscreen = !gAppGame.settings.fullscreen;
+            ToggleFullscreen();
+            SaveSettings(&gAppGame.settings);
+        }
+        if (gAppGame.state == ELDORIA_STATE_PLAYING) {
+            float scale = ee_dynamic_quality_update(&gDynamicQuality,
+                ee_frame_stats_average_fps(&gFrameStats),
+                (float)gAppGame.settings.fpsLimit, dt);
+            if (scale < gLastDynamicScale)
+                SetMessage(&gAppGame, "Qualidade ajustada automaticamente para manter o FPS.");
+            gLastDynamicScale = scale;
+        }
         UpdateTouchFrame();
+        if (gQaMode && (gAppGame.state == ELDORIA_STATE_MENU || gAppGame.state == ELDORIA_STATE_OPTIONS ||
+                        gAppGame.state == ELDORIA_STATE_SPLASH)) {
+            /* Avanca o roteiro mesmo fora do gameplay (sem duplicar o dt do jogo). */
+            float savedElapsed = gQaElapsed;
+            UpdateQaScript(&gAppGame, dt);
+            if (gAppGame.state == ELDORIA_STATE_PLAYING) gQaElapsed = savedElapsed + dt;
+        }
         UpdateBackgroundMusic(&gAppGame, dt);
         UpdateOpeningScene(dt);
         UpdateCinematic(dt);
@@ -2347,6 +2758,20 @@ static void EldoriaAppUpdate(void)
                 if (gAppGame.input.craftEightPressed) TryCraft(&gAppGame, 8);
             }
             if (gAppGame.input.buildPressed && gAppGame.state == ELDORIA_STATE_PLAYING) TryBuild(&gAppGame);
+            /* Pausa de verdade: ESC nao fecha mais o jogo. */
+            if (IsKeyPressed(KEY_ESCAPE) || IsKeyPressed(KEY_PAUSE)) {
+                if (gAppGame.state == ELDORIA_STATE_PLAYING) gAppGame.state = ELDORIA_STATE_PAUSED;
+                else if (gAppGame.state == ELDORIA_STATE_PAUSED) gAppGame.state = ELDORIA_STATE_PLAYING;
+                else if (gAppGame.state == ELDORIA_STATE_INVENTORY || gAppGame.state == ELDORIA_STATE_CRAFTING) gAppGame.state = ELDORIA_STATE_PLAYING;
+            }
+            if (gAppGame.state == ELDORIA_STATE_PAUSED && !gQaMode) {
+                if (IsKeyPressed(KEY_ENTER)) gAppGame.state = ELDORIA_STATE_PLAYING;
+                if (IsKeyPressed(KEY_F5)) SetMessage(&gAppGame, SaveGame(&gAppGame) ? "Jogo salvo." : "Nao foi possivel salvar.");
+                if (IsKeyPressed(KEY_M)) { SaveGame(&gAppGame); gAppGame.state = ELDORIA_STATE_MENU; }
+                if (IsKeyPressed(KEY_Q)) { SaveGame(&gAppGame); gAppGame.input.quitPressed = true; }
+                gFrameAccumulator = 0.0f;
+            }
+            UpdateQaScript(&gAppGame, dt);
             while (gFrameAccumulator >= ELDORIA_FIXED_STEP) {
                 if (gAppGame.state == ELDORIA_STATE_PLAYING) {
                     EldoriaCombatUpdate(&gCombat, ELDORIA_FIXED_STEP);
@@ -2369,8 +2794,7 @@ static void EldoriaAppUpdate(void)
             }
             UpdateGameCamera(&gAppGame);
             }
-            Color skyA = gAppGame.world.realm == ELDORIA_REALM_FURNACE ? (Color){87,31,29,255} : (gAppGame.world.realm == ELDORIA_REALM_COBALT ? (Color){38,62,115,255} : (Color){116,169,175,255});
-            DrawRectangleGradientV(0, 0, GetScreenWidth(), GetScreenHeight(), skyA, (Color){15,28,35,255});
+            DrawSky(&gAppGame);
             if (gWorldShaderReady) {
                 gShaderTime += dt;
                 int viewLoc = GetShaderLocation(gWorldShader, "viewPos");
@@ -2385,6 +2809,7 @@ static void EldoriaAppUpdate(void)
                 BeginMode3D(gAppGame.camera); DrawWorld(&gAppGame); EndMode3D();
             }
             DrawAtmosphere(&gAppGame); DrawHud(&gAppGame); DrawTouchControls();
+            if (gAppGame.state == ELDORIA_STATE_PAUSED) DrawPause(&gAppGame);
 
             if (gAppGame.state == ELDORIA_STATE_INVENTORY) { DrawRectangle(180,120,GetScreenWidth()-360,GetScreenHeight()-240,(Color){15,27,31,245}); DrawText("INVENTÁRIO",220,160,28,IVORY); DrawText(TextFormat("Madeira: %d\nPedra: %d\nCristal: %d\nFerro Vivo: %d\nCobalto Astral: %d\nNúcleo Rubro: %d\nPoções: %d",CountItem(&gAppGame.player,ELDORIA_RESOURCE_WOOD),CountItem(&gAppGame.player,ELDORIA_RESOURCE_STONE),CountItem(&gAppGame.player,ELDORIA_RESOURCE_CRYSTAL),CountItem(&gAppGame.player,ELDORIA_RESOURCE_IRON),CountItem(&gAppGame.player,ELDORIA_RESOURCE_COBALT),CountItem(&gAppGame.player,ELDORIA_RESOURCE_RUBYCORE),CountItem(&gAppGame.player,ELDORIA_RESOURCE_POTION)),220,214,18,IVORY); DrawText("TAB para retornar",220,GetScreenHeight()-180,14,AMBER); }
             if (gAppGame.state == ELDORIA_STATE_CRAFTING) DrawCrafting(&gAppGame);
@@ -2392,11 +2817,24 @@ static void EldoriaAppUpdate(void)
         DrawOpeningSubtitles();
         DrawCinematicOverlay();
         EndDrawing();
+        if (gQaPendingScreenshot[0]) {
+            Image shot = LoadImageFromScreen();
+            ExportImage(shot, gQaPendingScreenshot);
+            UnloadImage(shot);
+            TraceLog(LOG_INFO, "ELDORIA QA: screenshot %s", gQaPendingScreenshot);
+            gQaPendingScreenshot[0] = '\0';
+        }
 }
 
 static void EldoriaAppShutdown(void)
 {
     if (!gAppInitialized) return;
+    TraceLog(LOG_INFO, "ELDORIA QA: FPS medio %.1f, pior frame %.1f ms, qualidade %s, janela %dx%d.",
+        ee_frame_stats_average_fps(&gFrameStats), ee_frame_stats_worst_ms(&gFrameStats),
+        ee_quality_name(gAppGame.settings.qualityPreset), GetScreenWidth(), GetScreenHeight());
+    if (gQaMode) printf("ELDORIA_QA_RESULT fps_medio=%.1f pior_frame_ms=%.1f qualidade=%s janela=%dx%d\n",
+        ee_frame_stats_average_fps(&gFrameStats), ee_frame_stats_worst_ms(&gFrameStats),
+        ee_quality_name(gAppGame.settings.qualityPreset), GetScreenWidth(), GetScreenHeight());
     EnableCursor();
     SaveGame(&gAppGame);
     SaveSettings(&gAppGame.settings);

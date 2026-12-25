@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.22)
-project(Eldoria VERSION 0.2.3 LANGUAGES C)
+project(Eldoria VERSION 0.2.4 LANGUAGES C)
 
 set(CMAKE_C_STANDARD 99)
 set(CMAKE_C_STANDARD_REQUIRED ON)
@@ -44,7 +44,7 @@ add_library(next_engine STATIC
 )
 target_include_directories(next_engine PUBLIC include PRIVATE external/raylib-5.5/src)
 target_link_libraries(next_engine PUBLIC raylib)
- target_compile_definitions(next_engine PRIVATE NE_ENGINE_VERSION="0.2.3")
+ target_compile_definitions(next_engine PRIVATE NE_ENGINE_VERSION="2.0")
 
 if(MSVC)
     target_compile_options(next_engine PRIVATE /W4)
@@ -53,9 +53,9 @@ else()
 endif()
 
 if(ELDORIA_BUILD_GAME)
-    add_executable(eldoria src/main.c src/net.c src/combat.c)
+    add_executable(eldoria src/main.c src/net.c src/combat.c src/engine.c)
     target_include_directories(eldoria PRIVATE include)
-    target_compile_definitions(eldoria PRIVATE ELDORIA_PROFILE=0 ELDORIA_VERSION="devbeta 0.2.3")
+    target_compile_definitions(eldoria PRIVATE ELDORIA_PROFILE=0 ELDORIA_VERSION="0.2.4")
     if(MSVC)
         target_compile_options(eldoria PRIVATE /W4)
     else()
@@ -92,6 +92,10 @@ if(ELDORIA_BUILD_TESTS AND NOT ANDROID)
     target_include_directories(next_engine_tests PRIVATE include external/raylib-5.5/src)
     target_link_libraries(next_engine_tests PRIVATE raylib)
     add_test(NAME next_engine_tests COMMAND next_engine_tests)
+
+    add_executable(eldoria_engine_tests tests/test_eldoria_engine.c src/engine.c)
+    target_include_directories(eldoria_engine_tests PRIVATE include)
+    add_test(NAME eldoria_engine_tests COMMAND eldoria_engine_tests)
 
     add_executable(eldoria_combat_tests tests/test_combat.c src/combat.c)
     target_include_directories(eldoria_combat_tests PRIVATE include external/raylib-5.5/src)
