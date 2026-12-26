@@ -92,9 +92,14 @@ jobs:
         run: |
           set -e
           SDKMANAGER="$(find "$ANDROID_SDK_ROOT/cmdline-tools" -name sdkmanager -type f | sort | tail -1)"
+          # sdkmanager atual exige JDK 17; o export da Godot 3.5 usa JDK 11.
+          export JAVA_HOME="${JAVA_HOME_17_X64:-$JAVA_HOME}"
           yes | "$SDKMANAGER" --sdk_root="$ANDROID_SDK_ROOT" --licenses > /dev/null || true
           "$SDKMANAGER" --sdk_root="$ANDROID_SDK_ROOT" \
             "platform-tools" "build-tools;30.0.3" "platforms;android-30"
+          export JAVA_HOME="${JAVA_HOME_11_X64:-$JAVA_HOME}"
+          export PATH="$JAVA_HOME/bin:$PATH"
+          java -version
           # Godot 3.5 escolhe o build-tools mais novo da pasta; remove os
           # outros para ele usar o 30.0.3 compativel.
           for d in "$ANDROID_SDK_ROOT"/build-tools/*/; do
