@@ -1,0 +1,15 @@
+[remap]
+
+importer="ogg_vorbis"
+type="AudioStreamOGGVorbis"
+path="res://.import/eldoria_scene_14_missao_chave.ogg-903a2aa027c134cdbf04195e7b942d72.oggstr"
+
+[deps]
+
+source_file="res://assets/audio/voice_scenes/eldoria_scene_14_missao_chave.ogg"
+dest_files=[ "res://.import/eldoria_scene_14_missao_chave.ogg-903a2aa027c134cdbf04195e7b942d72.oggstr" ]
+
+[params]
+
+loop=true
+loop_offset=0

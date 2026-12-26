@@ -1,0 +1,15 @@
+[remap]
+
+importer="mp3"
+type="AudioStreamMP3"
+path="res://.import/eldoria_basalt_theme.mp3-314c9c4cbd9ffa92014933941feddd28.mp3str"
+
+[deps]
+
+source_file="res://assets/audio/eldoria_basalt_theme.mp3"
+dest_files=[ "res://.import/eldoria_basalt_theme.mp3-314c9c4cbd9ffa92014933941feddd28.mp3str" ]
+
+[params]
+
+loop=true
+loop_offset=0

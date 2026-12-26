@@ -1,0 +1,15 @@
+[remap]
+
+importer="ogg_vorbis"
+type="AudioStreamOGGVorbis"
+path="res://.import/eldoria_scene_09_fornalha_asha.ogg-0e8462d7a22b75a64e357e976bcd83ad.oggstr"
+
+[deps]
+
+source_file="res://assets/audio/voice_scenes/eldoria_scene_09_fornalha_asha.ogg"
+dest_files=[ "res://.import/eldoria_scene_09_fornalha_asha.ogg-0e8462d7a22b75a64e357e976bcd83ad.oggstr" ]
+
+[params]
+
+loop=true
+loop_offset=0

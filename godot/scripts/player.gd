@@ -7,6 +7,10 @@ signal stats_changed(health, stamina)
 
 var health := 100.0
 var stamina := 100.0
+var max_health := 100.0
+var max_stamina := 100.0
+var bounds_center := Vector3(0, 0, -10)
+var bounds_radius := 58.0
 var velocity := Vector3.ZERO
 var yaw := 0.0
 var pitch := -0.32
@@ -79,8 +83,8 @@ func _physics_process(delta: float) -> void:
 	if sprinting:
 		stamina = max(0.0, stamina - 22.0 * delta)
 	else:
-		stamina = min(100.0, stamina + 16.0 * delta)
-	health = min(100.0, health + 1.2 * delta)
+		stamina = min(max_stamina, stamina + 16.0 * delta)
+	health = min(max_health, health + 1.2 * delta)
 	# esquiva (F): impulso rápido na direção do movimento
 	_dodge_timer = max(0.0, _dodge_timer - delta)
 	if control_enabled and Input.is_action_just_pressed("dodge") and _dodge_timer <= 0.0 and stamina >= 18.0:
@@ -101,9 +105,9 @@ func _physics_process(delta: float) -> void:
 	else:
 		velocity.y -= GRAVITY * delta
 	velocity = move_and_slide(velocity, Vector3.UP, false, 4, 0.9)
-	# mantém o herói dentro do vale
-	translation.x = clamp(translation.x, -58.0, 58.0)
-	translation.z = clamp(translation.z, -58.0, 58.0)
+	# mantém o herói dentro da região atual (Vale/Basalto/Cobalto/Fornalha)
+	translation.x = clamp(translation.x, bounds_center.x - bounds_radius, bounds_center.x + bounds_radius)
+	translation.z = clamp(translation.z, bounds_center.z - bounds_radius, bounds_center.z + bounds_radius)
 	# visual olha para a direção do movimento + balanço de caminhada
 	if dir.length() > 0.1:
 		var target_yaw := atan2(dir.x, dir.z)
@@ -117,8 +121,8 @@ func _physics_process(delta: float) -> void:
 		_visual.rotation.z = lerp(_visual.rotation.z, 0.0, 8.0 * delta)
 	_update_camera(delta)
 	emit_signal("stats_changed", health, stamina)
-	NextEvents.emit_signal("health_changed", health, 100.0)
-	NextEvents.emit_signal("stamina_changed", stamina, 100.0)
+	NextEvents.emit_signal("health_changed", health, max_health)
+	NextEvents.emit_signal("stamina_changed", stamina, max_stamina)
 
 func _update_camera(_delta: float) -> void:
 	if not _camera:
@@ -134,3 +138,6 @@ func set_camera(yaw_deg: float, pitch_rad: float, distance: float) -> void:
 	pitch = pitch_rad
 	cam_distance = distance
 	_update_camera(0.0)
+
+func is_invulnerable() -> bool:
+	return _dodge_timer > 0.0

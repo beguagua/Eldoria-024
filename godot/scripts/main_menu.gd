@@ -20,7 +20,7 @@ func _ready() -> void:
 	var title := NextUI.label("ELDORIA", 96, NextUI.GOLD, true)
 	title.align = Label.ALIGN_CENTER
 	v.add_child(title)
-	var sub := NextUI.label("✦  O Vale das Lanternas  ✦", 32, NextUI.CREAM)
+	var sub := NextUI.label("✦  Ecos das Três Fendas  ✦", 32, NextUI.CREAM)
 	sub.align = Label.ALIGN_CENTER
 	v.add_child(sub)
 	var spacer := Control.new()
@@ -29,8 +29,8 @@ func _ready() -> void:
 	var play := NextUI.button("Jogar", 360)
 	play.connect("pressed", self, "_on_play", [false])
 	v.add_child(play)
-	if NextSave.crystals > 0 and not NextSave.quest_done:
-		var cont := NextUI.button("Continuar  (cristais: %d/3)" % NextSave.crystals, 360)
+	if NextSave.crystals > 0 or NextSave.campaign_json != "":
+		var cont := NextUI.button("Continuar a aventura", 360)
 		cont.connect("pressed", self, "_on_play", [true])
 		v.add_child(cont)
 	var opts := NextUI.button("Opções", 360)
@@ -44,16 +44,17 @@ func _ready() -> void:
 	version.align = Label.ALIGN_CENTER
 	version.margin_top = -44
 	add_child(version)
-	var credit := NextUI.label("Um jogo do Badrezin • conteúdo limpo para toda a família", 19, Color(1, 1, 1, 0.65))
+	var credit := NextUI.label("Publicado pela Ghosted Studios • Feito pela Raycast Corp.", 19, Color(1, 1, 1, 0.65))
 	credit.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
 	credit.align = Label.ALIGN_CENTER
 	credit.margin_top = -74
 	add_child(credit)
 	_options = load("res://scenes/OptionsPanel.tscn").instance()
 	add_child(_options)
+	_show_cartelas()
 	# música do menu
 	var music := AudioStreamPlayer.new()
-	var stream: AudioStreamMP3 = load("res://assets/audio/eldoria_exploration_theme.mp3")
+	var stream: AudioStreamMP3 = load("res://assets/audio/eldoria_realm_suite.mp3")
 	if stream:
 		stream.loop = true
 	music.stream = stream
@@ -132,3 +133,49 @@ func _on_options() -> void:
 
 func _on_quit() -> void:
 	get_tree().quit()
+
+var _cartela_i := 0
+var _cartela_label: Label
+var _cartela_bg: ColorRect
+const CARTELAS := [
+	"publicada pela Ghosted Studios.",
+	"feito pela Raycast Corp.",
+	"feito na Next Engine, feito pela Softman Software.",
+]
+
+func _show_cartelas() -> void:
+	for arg in OS.get_cmdline_args():
+		if arg.begins_with("--eldoria-"):
+			return
+	_cartela_bg = ColorRect.new()
+	_cartela_bg.color = Color(0.03, 0.04, 0.1)
+	_cartela_bg.set_anchors_preset(Control.PRESET_WIDE)
+	add_child(_cartela_bg)
+	_cartela_label = NextUI.label(CARTELAS[0], 40, NextUI.CREAM)
+	_cartela_label.set_anchors_preset(Control.PRESET_WIDE)
+	_cartela_label.align = Label.ALIGN_CENTER
+	_cartela_label.valign = Label.VALIGN_CENTER
+	_cartela_label.autowrap = true
+	_cartela_bg.add_child(_cartela_label)
+	var timer := Timer.new()
+	timer.wait_time = 2.2
+	timer.autostart = true
+	timer.connect("timeout", self, "_next_cartela")
+	_cartela_bg.add_child(timer)
+	var skip := NextUI.label("clique para pular", 18, Color(1, 1, 1, 0.55))
+	skip.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
+	skip.align = Label.ALIGN_CENTER
+	skip.margin_top = -40
+	_cartela_bg.add_child(skip)
+
+func _next_cartela() -> void:
+	_cartela_i += 1
+	if _cartela_i >= CARTELAS.size():
+		_cartela_bg.queue_free()
+	else:
+		_cartela_label.text = CARTELAS[_cartela_i]
+
+func _unhandled_input(event: InputEvent) -> void:
+	if _cartela_bg and is_instance_valid(_cartela_bg) and event is InputEventMouseButton and event.pressed:
+		_cartela_bg.queue_free()
+		_cartela_bg = null

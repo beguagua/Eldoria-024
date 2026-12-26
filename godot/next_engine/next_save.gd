@@ -10,6 +10,7 @@ var sfx_volume := 0.9
 var fullscreen := false
 var crystals := 0
 var quest_done := false
+var campaign_json := ""
 var continue_game := false  # definido pelo menu (Jogar x Continuar)
 
 func _ready() -> void:
@@ -18,9 +19,6 @@ func _ready() -> void:
 func load_save() -> void:
 	var cfg := ConfigFile.new()
 	if cfg.load(PATH) != OK:
-		# Primeira vez no celular: comeca no Baixo para rodar liso.
-		if OS.get_name() == "Android":
-			quality = "Baixo"
 		return
 	quality = str(cfg.get_value("options", "quality", quality))
 	music_volume = float(cfg.get_value("options", "music_volume", music_volume))
@@ -28,6 +26,7 @@ func load_save() -> void:
 	fullscreen = bool(cfg.get_value("options", "fullscreen", fullscreen))
 	crystals = int(cfg.get_value("progress", "crystals", 0))
 	quest_done = bool(cfg.get_value("progress", "quest_done", false))
+	campaign_json = str(cfg.get_value("progress", "campaign_json", ""))
 
 func save() -> void:
 	var cfg := ConfigFile.new()
@@ -37,9 +36,11 @@ func save() -> void:
 	cfg.set_value("options", "fullscreen", fullscreen)
 	cfg.set_value("progress", "crystals", crystals)
 	cfg.set_value("progress", "quest_done", quest_done)
+	cfg.set_value("progress", "campaign_json", campaign_json)
 	cfg.save(PATH)
 
 func reset_progress() -> void:
 	crystals = 0
 	quest_done = false
+	campaign_json = ""
 	save()

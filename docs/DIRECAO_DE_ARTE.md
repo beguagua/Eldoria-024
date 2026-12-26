@@ -138,9 +138,9 @@ lago quadrado à direita do caminho.
 4. Contorno também em props grandes (cabana) se o custo no Médio/Alto
    compensar; no Baixo, contorno só nos personagens.
 
-### Atualização — modelos 3D quadrados no Blender (correção do Bernardo)
+### Atualização — modelos 3D quadrados no Blender (correção do o responsável pelo projeto)
 
-Depois de ver o clipe do vale antigo, o Bernardo pediu modelos 3D
+Depois de ver o clipe do vale antigo, o o responsável pelo projeto pediu modelos 3D
 quadrados de verdade. Feito em `tools/blender/make_voxel_models.py`
 (headless, .blend em `tools/blender/voxel/`): **herói, guardião, aldeã,
 Raposa de Aurora, árvore, cabana, lanterna e cristal refeitos só com

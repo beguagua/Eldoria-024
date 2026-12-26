@@ -1,0 +1,15 @@
+[remap]
+
+importer="ogg_vorbis"
+type="AudioStreamOGGVorbis"
+path="res://.import/eldoria_scene_13_missao_sementes.ogg-ec656c6653c6433aa597dd338670fd0b.oggstr"
+
+[deps]
+
+source_file="res://assets/audio/voice_scenes/eldoria_scene_13_missao_sementes.ogg"
+dest_files=[ "res://.import/eldoria_scene_13_missao_sementes.ogg-ec656c6653c6433aa597dd338670fd0b.oggstr" ]
+
+[params]
+
+loop=true
+loop_offset=0

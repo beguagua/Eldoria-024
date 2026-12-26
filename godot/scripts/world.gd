@@ -38,6 +38,11 @@ func _ready() -> void:
 	_build_people()
 	_build_audio()
 	add_child(load("res://scenes/HUD.tscn").instance())
+	# campanha completa 1.0.0: regiões, NPCs, chefões, áudio reutilizado
+	var campaign = load("res://scripts/campaign.gd").new()
+	campaign.name = "Campaign"
+	campaign.setup(self)
+	add_child(campaign)
 	add_child(load("res://scenes/PauseMenu.tscn").instance())
 	NextEvents.connect("quality_changed", self, "_apply_quality")
 	_apply_quality(NextQuality.current)
@@ -741,15 +746,7 @@ func _build_people() -> void:
 	add_child(fox)
 
 func _build_audio() -> void:
-	var music := AudioStreamPlayer.new()
-	var stream: AudioStreamMP3 = load("res://assets/audio/eldoria_exploration_theme.mp3")
-	if stream:
-		stream.loop = true
-	music.stream = stream
-	music.bus = "Music"
-	music.volume_db = linear2db(max(NextSave.music_volume, 0.001))
-	add_child(music)
-	music.play()
+	# música por região fica na campanha (campaign.gd); aqui só SFX do Vale
 	_sfx_pickup = AudioStreamPlayer.new()
 	_sfx_pickup.stream = load("res://assets/audio/sfx_pickup.wav")
 	_sfx_pickup.bus = "SFX"
@@ -798,7 +795,7 @@ func _take_crystal(i: int, silent := false) -> void:
 		NextSave.save()
 		_sfx_victory.play()
 		NextEvents.emit_signal("quest_completed")
-		NextEvents.emit_signal("message_shown", "As lanternas do vale brilham de novo! Obrigado, herói!")
+		NextEvents.emit_signal("message_shown", "Cristais reunidos! Reacenda a lanterna antiga no centro do vale.")
 	else:
 		NextEvents.emit_signal("message_shown", "Cristal de Aurora coletado! (%d/%d)" % [crystals_collected, TOTAL_CRYSTALS])
 

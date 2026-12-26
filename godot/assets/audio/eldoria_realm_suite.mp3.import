@@ -1,0 +1,15 @@
+[remap]
+
+importer="mp3"
+type="AudioStreamMP3"
+path="res://.import/eldoria_realm_suite.mp3-58b1534419890c417d8f11be33fc9632.mp3str"
+
+[deps]
+
+source_file="res://assets/audio/eldoria_realm_suite.mp3"
+dest_files=[ "res://.import/eldoria_realm_suite.mp3-58b1534419890c417d8f11be33fc9632.mp3str" ]
+
+[params]
+
+loop=true
+loop_offset=0

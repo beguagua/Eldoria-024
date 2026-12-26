@@ -1,0 +1,15 @@
+[remap]
+
+importer="ogg_vorbis"
+type="AudioStreamOGGVorbis"
+path="res://.import/eldoria_scene_17_missao_medalhao.ogg-4022d3397f05c808dd1b1e37c15edf8f.oggstr"
+
+[deps]
+
+source_file="res://assets/audio/voice_scenes/eldoria_scene_17_missao_medalhao.ogg"
+dest_files=[ "res://.import/eldoria_scene_17_missao_medalhao.ogg-4022d3397f05c808dd1b1e37c15edf8f.oggstr" ]
+
+[params]
+
+loop=true
+loop_offset=0

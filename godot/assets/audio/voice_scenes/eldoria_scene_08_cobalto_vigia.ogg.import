@@ -1,0 +1,15 @@
+[remap]
+
+importer="ogg_vorbis"
+type="AudioStreamOGGVorbis"
+path="res://.import/eldoria_scene_08_cobalto_vigia.ogg-26af468a5b9e82a24bb93c0647d1e5bf.oggstr"
+
+[deps]
+
+source_file="res://assets/audio/voice_scenes/eldoria_scene_08_cobalto_vigia.ogg"
+dest_files=[ "res://.import/eldoria_scene_08_cobalto_vigia.ogg-26af468a5b9e82a24bb93c0647d1e5bf.oggstr" ]
+
+[params]
+
+loop=true
+loop_offset=0

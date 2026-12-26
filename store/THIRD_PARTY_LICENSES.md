@@ -114,4 +114,4 @@ Guardar esse inventário junto do pacote 1.0.0.
 - raylib 5.5 (se o legado for distribuído)
 - Fontes Cinzel Decorative / Cinzel / Marcellus / Rajdhani (OFL 1.1,
   com copyrights acima)
-- Criador publicamente como **Badrezin** (nunca o nome real)
+- Publicado pela Ghosted Studios; feito pela Raycast Corp.

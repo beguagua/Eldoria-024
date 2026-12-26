@@ -1,0 +1,15 @@
+[remap]
+
+importer="ogg_vorbis"
+type="AudioStreamOGGVorbis"
+path="res://.import/eldoria_scene_06_cobalto_sera.ogg-075a2468b8cce17cf44fc745bf544a9a.oggstr"
+
+[deps]
+
+source_file="res://assets/audio/voice_scenes/eldoria_scene_06_cobalto_sera.ogg"
+dest_files=[ "res://.import/eldoria_scene_06_cobalto_sera.ogg-075a2468b8cce17cf44fc745bf544a9a.oggstr" ]
+
+[params]
+
+loop=true
+loop_offset=0

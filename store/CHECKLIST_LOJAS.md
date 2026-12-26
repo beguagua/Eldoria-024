@@ -4,14 +4,16 @@
 > Valores são referência pública conhecida — **confirmar na data** de
 > abrir cada conta. Nenhuma loja garante aprovação.
 >
-> **Adulto responsável:** como o criador (Badrezin) é menor de idade,
+> **Adulto responsável:** como o responsável pelo projeto é menor de idade,
 > contas de desenvolvedor, taxas, contratos, dados fiscais/bancários e
 > recebimento de vendas precisam ficar em nome do **pai ou da mãe**
 > (ou responsável legal), conforme as regras de cada loja. O criador
-> continua sendo o criador; publicamente, só como **Badrezin**.
+> continua sendo o responsável pelo projeto; publicamente, publicado pela Ghosted Studios e feito pela Raycast Corp.
 
 Ordem sugerida: **itch.io primeiro** (grátis, aprende o processo),
 depois Steam e/ou Google Play, e só então Microsoft/App Store.
+Checklist geral de lançamento (portão 1.0.0, licenças e virada de
+versão/presets/workflows): `docs/CHECKLIST_LANCAMENTO_1.0.0.md`.
 
 ## Pré-requisitos comuns (todas as lojas)
 

@@ -31,8 +31,10 @@ jogo e não usa ferramentas de análise ou rastreamento.
   jogadores trocam entre si. Não passa por servidor nosso, não grava
   conversa e não coletamos esses endereços. Compartilhe seu IP só com
   quem você conhece.
-- No Android, a permissão de internet existe apenas para esse modo
-  opcional; se ele sair do build final, a permissão sai junto.
+- No Android, o preset de exportação atual (Godot) pede **nenhuma
+  permissão** — inclusive sem internet (`internet=false`). Se um modo
+  online opcional entrar no build final, a permissão e este texto mudam
+  juntos, antes do lançamento.
 
 ## Crianças
 

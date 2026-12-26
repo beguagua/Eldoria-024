@@ -1,0 +1,15 @@
+[remap]
+
+importer="ogg_vorbis"
+type="AudioStreamOGGVorbis"
+path="res://.import/eldoria_ending_voice.ogg-0073b228b340c06c6c0bdba7ad1da410.oggstr"
+
+[deps]
+
+source_file="res://assets/audio/eldoria_ending_voice.ogg"
+dest_files=[ "res://.import/eldoria_ending_voice.ogg-0073b228b340c06c6c0bdba7ad1da410.oggstr" ]
+
+[params]
+
+loop=true
+loop_offset=0

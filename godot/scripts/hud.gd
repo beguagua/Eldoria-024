@@ -50,7 +50,7 @@ func _ready() -> void:
 	_message.modulate.a = 0.0
 	add_child(_message)
 	# ajuda + FPS
-	var help := NextUI.label("WASD andar • Mouse/QE câmera • Shift correr • Espaço pular • F esquiva • ESC pausa", 19, Color(1, 1, 1, 0.85))
+	var help := NextUI.label("WASD andar • Mouse/QE câmera • T falar/usar • J/clique atacar • TAB mochila • Q poção • F esquiva • ESC pausa", 19, Color(1, 1, 1, 0.85))
 	help.anchor_top = 1.0
 	help.anchor_bottom = 1.0
 	help.margin_left = 18
@@ -66,6 +66,7 @@ func _ready() -> void:
 	_fps_label.align = Label.ALIGN_RIGHT
 	add_child(_fps_label)
 	NextEvents.connect("crystal_collected", self, "_on_crystal")
+	NextEvents.connect("objective_changed", self, "_on_objective")
 	NextEvents.connect("message_shown", self, "show_message")
 	NextEvents.connect("health_changed", self, "_on_health")
 	NextEvents.connect("stamina_changed", self, "_on_stamina")
@@ -89,7 +90,10 @@ func _on_stamina(v: float, mx: float) -> void:
 	_stamina_bar.rect_size.x = BAR_W * clamp(v / mx, 0.0, 1.0)
 
 func _on_crystal(count: int, total: int) -> void:
-	_quest_label.text = "As Lanternas do Vale\nCristais de Aurora: %d / %d" % [count, total]
+	_quest_label.text = "Capítulo I — As Lanternas do Vale\nCristais de Aurora: %d / %d" % [count, total]
+
+func _on_objective(title: String, description: String) -> void:
+	_quest_label.text = title + "\n" + description
 
 func show_message(text: String) -> void:
 	_message.text = text

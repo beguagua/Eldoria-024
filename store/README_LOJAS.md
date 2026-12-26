@@ -1,12 +1,13 @@
 # Eldoria — pacote de preparação 1.0.0 para lojas
 
 > **Isto é preparação, não lançamento.** Nada aqui foi publicado, nenhuma
-> conta foi criada e nada foi pago. A versão atual do jogo continua sendo
-> a **0.2.4** (penúltima). A **1.0.0 só vira "final" depois** de:
+> conta foi criada e nada foi pago. A versão completa **1.0.0 está em
+> produção** na Godot 3.5 (visual voxel); a última versão entregue é a
+> **0.2.4** (penúltima). A **1.0.0 só vira "final" depois** de:
 > 1. testes da 0.2.4 em hardware real — **iMac 2011, Windows e Android**
 >    (e demais plataformas que forem anunciadas);
 > 2. correção dos problemas encontrados nesses testes;
-> 3. **aprovação do criador (Badrezin)** para virar 1.0.0.
+> 3. **aprovação do responsável pelo projeto** para virar 1.0.0.
 >
 > Sem esses três passos, não anunciar "1.0.0 final" em loja nenhuma.
 
@@ -27,6 +28,9 @@
 | `make_store_art.py` | Script que gera `icons/` e `art/` (reproduzível) |
 
 Cópia dos textos principais: `~/workspace/your_files/eldoria-1.0.0-lojas/`.
+Notas da versão: `docs/RELEASE_NOTES_1.0.0.md`; checklist honesto de
+lançamento (pronto × falta por loja, licenças e virada de versão):
+`docs/CHECKLIST_LANCAMENTO_1.0.0.md`.
 
 ## O que falta (bloqueios honestos, em ordem)
 
@@ -45,13 +49,15 @@ Cópia dos textos principais: `~/workspace/your_files/eldoria-1.0.0-lojas/`.
    Screenshots do projeto Godot ainda não estavam disponíveis nesta
    preparação; tirar do build final, sem HUD de QA.
 5. **Contas e contratos em nome de adulto responsável** (pai/mãe) —
-   ver `CHECKLIST_LOJAS.md`. Publicamente, o criador é só **Badrezin**;
+   ver `CHECKLIST_LOJAS.md`. Publicamente: publicado pela Ghosted Studios e feito pela Raycast Corp.;
    o nome real dele não entra em material público.
 6. **Assinatura/notarização** (macOS Developer ID, Windows code signing,
    keystore Android própria) conforme a loja escolhida.
-7. **Export presets do Godot** — ainda não há `godot/export_presets.cfg`
-   no repo; criar e testar exportação por plataforma antes de prometer
-   qualquer uma na página da loja.
+7. **Export presets do Godot** — `godot/export_presets.cfg` já existe
+   (Windows/macOS/Linux/Android, ainda 0.2.4/código 24; sem preset iOS).
+   Falta a virada p/ 1.0.0/`versionCode 100`, AAB assinado p/ Play e
+   teste de exportação em hardware real por plataforma — instruções
+   exatas em `docs/CHECKLIST_LANCAMENTO_1.0.0.md` (seção 5).
 
 ## Regras deste pacote
 

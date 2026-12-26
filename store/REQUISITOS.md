@@ -1,13 +1,14 @@
 # Eldoria — requisitos de sistema (preparação 1.0.0)
 
-Mínimos oficiais do projeto (0.2.4): **Intel Core i3 de 2ª geração ou
+Mínimos oficiais do projeto (1.0.0, mesmos da 0.2.4): **Intel Core i3 de 2ª geração ou
 equivalente · 12 GB de armazenamento livre · 6 GB de RAM · 256 MB de
 VRAM** (preset Baixo, 960×540, alvo 30 FPS). Os 12 GB incluem margem p/
 instalação/atualizações (e, no Eldoria Launcher, ferramentas temporárias
 de compilação). Medições reais na 0.2.4 (Linux x86_64, VM sem GPU):
-RAM do processo 227 MB (Baixo) / 240 MB (Médio); VRAM estimada
+RAM do processo do legado C/raylib 227 MB (Baixo) / 240 MB (Médio) e do
+projeto Godot ~45 MB no Baixo (VM sem GPU); VRAM estimada do legado
 30–40 MB (Baixo) / 55–65 MB (Médio) / 130–150 MB (Alto) — abaixo dos
-256 MB mínimos. Recomendados abaixo são **estimativas p/ validar nos
+256 MB mínimos. Remedir no build 1.0.0 final em hardware real. Recomendados abaixo são **estimativas p/ validar nos
 testes em hardware real**, não medições.
 
 ## Windows
@@ -63,6 +64,7 @@ testes em hardware real**, não medições.
 - **Baixo** — 960×540, alvo 30 FPS, efeitos reduzidos; feito p/ 256 MB
   VRAM / 6 GB RAM (iMac 2011).
 - **Médio** — 1280×720, alvo 60 FPS, efeitos intermediários.
-- **Alto** — 1600×900, MSAA 4x, texturas inteiras, alvo 60 FPS.
+- **Alto** — 1920×1080 no projeto Godot (1600×900 no legado C/raylib),
+  MSAA 4x, sombras/glow/partículas no máximo, alvo 60 FPS.
 
 Valores são referência de projeto; desempenho real depende da máquina.

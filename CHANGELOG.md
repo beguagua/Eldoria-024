@@ -2,6 +2,44 @@
 
 Resumo das versões. Detalhes completos ficam nas notas de cada versão em `docs/RELEASE_NOTES_<versão>.md`.
 
+## 1.0.0 (versão completa — em produção, ainda não lançada)
+
+> Entrada preparada em 2026-12-26. A 1.0.0 só é "lançada" depois do
+> portão em `docs/CHECKLIST_LANCAMENTO_1.0.0.md` (build final conferido
+> item a item, testes em hardware real por plataforma anunciada, licenças
+> fechadas e aprovação do responsável pelo projeto). Ao lançar,
+> trocar este aviso pela data e pela lista exata do que foi testado.
+
+- **Campanha completa na Godot 3.5 + Next Engine 2.0, visual voxel**:
+  quatro dimensões (Vale das Lanternas, Grutas de Basalto, Fenda de
+  Cobalto e Fornalha Rubra), capítulos I–IV da bíblia
+  (`docs/HISTORIA.md`), chefões **Eren** (Escavador de Cinzas), **Sera**
+  (Vigia de Cobalto) e **Asha** (Arconte da Fornalha), missões secundárias
+  dos povos, escolhas registradas (cristais devolvidos, pontes
+  preservadas, moradores ouvidos) e **três finais** com epílogo e
+  exploração livre depois dos créditos.
+- **Sistemas**: exploração em terceira pessoa, diálogos com escolhas sem
+  limite de tempo, combate limpo (esquiva com fôlego, combos, fases de
+  chefão, XP/níveis), crafting/inventário (poções, espadas, armaduras,
+  Chave de Portal), Raposa de Aurora como companheira, save local
+  automático, menu/pausa/opções e o easter egg do Vale. Offline, um
+  jogador, sem conta, sem anúncios, sem compras no jogo e sem coleta de
+  dados. Conteúdo limpo: sem sangue/gore, sem palavrões, sem ocultismo.
+- **Controles desktop**: WASD/setas, mouse (clique captura) ou Q/E para a
+  câmera, roda do mouse para zoom, Shift correr, Espaço pular, F esquiva,
+  R interagir, C comer pipoca, ESC/P pausa. (Ataque/gamepad/touch a
+  confirmar no build final antes de anunciar.)
+- **Requisitos mínimos oficiais**: Intel Core i3 de 2ª geração ou
+  equivalente, **6 GB de RAM, 256 MB de VRAM, 12 GB** de armazenamento
+  livre. Presets **Baixo** (960×540, alvo 30 FPS, feito p/ iMac 2011),
+  **Médio** (1280×720) e **Alto** (1920×1080, MSAA 4×).
+- **Versionamento**: pacotes 1.0.0; Android `versionName 1.0.0` /
+  `versionCode 100`. Presets Godot para Windows/macOS/Linux/Android;
+  iOS fora da 1.0.0 salvo projeto à parte. Só anunciar plataforma
+  testada em hardware real.
+- Notas completas: `docs/RELEASE_NOTES_1.0.0.md`; pacote de lojas em
+  `store/`; checklist honesto em `docs/CHECKLIST_LANCAMENTO_1.0.0.md`.
+
 ## 0.2.4 (penúltima antes da 1.0)
 
 - Presets de qualidade **Baixo / Médio / Alto**: Baixo feito para o iMac 2011 (256 MB de VRAM, 6 GB de RAM, 960×540, alvo de 30 FPS); Médio e Alto para computadores mais fortes.

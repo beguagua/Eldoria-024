@@ -1,0 +1,15 @@
+[remap]
+
+importer="ogg_vorbis"
+type="AudioStreamOGGVorbis"
+path="res://.import/eldoria_scene_10_final_fonte_compartilhada.ogg-f7a7d512b639963b298ea21d75c505d6.oggstr"
+
+[deps]
+
+source_file="res://assets/audio/voice_scenes/eldoria_scene_10_final_fonte_compartilhada.ogg"
+dest_files=[ "res://.import/eldoria_scene_10_final_fonte_compartilhada.ogg-f7a7d512b639963b298ea21d75c505d6.oggstr" ]
+
+[params]
+
+loop=true
+loop_offset=0

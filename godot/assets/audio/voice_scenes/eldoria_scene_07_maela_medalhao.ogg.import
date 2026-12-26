@@ -1,0 +1,15 @@
+[remap]
+
+importer="ogg_vorbis"
+type="AudioStreamOGGVorbis"
+path="res://.import/eldoria_scene_07_maela_medalhao.ogg-10375b2193a76202ee02a908e63d3608.oggstr"
+
+[deps]
+
+source_file="res://assets/audio/voice_scenes/eldoria_scene_07_maela_medalhao.ogg"
+dest_files=[ "res://.import/eldoria_scene_07_maela_medalhao.ogg-10375b2193a76202ee02a908e63d3608.oggstr" ]
+
+[params]
+
+loop=true
+loop_offset=0

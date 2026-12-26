@@ -1,0 +1,142 @@
+name: Eldoria 1.0.0 Godot builds
+
+# Eldoria 1.0.0 - projeto Godot 3.5.3 (godot/) + Next Engine 2.0.
+# Exporta Windows, macOS, Linux e Android com a Godot oficial headless
+# e guarda os pacotes como artifacts (nenhum job publica release).
+# Nao interfere no build-024.yml (versao C/raylib).
+
+on:
+  workflow_dispatch:
+  push:
+    tags:
+      - 'v1.0.0*'
+
+permissions:
+  contents: read
+
+env:
+  GODOT_VERSION: 3.5.3-stable
+  GODOT_DIR: godot
+
+jobs:
+  export:
+    name: Export ${{ matrix.preset }}
+    runs-on: ubuntu-latest
+    continue-on-error: ${{ matrix.experimental }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - preset: "Linux/X11"
+            out: build/godot/linux/Eldoria.x86_64
+            artifact: Eldoria-1.0.0-Godot-Linux-x86_64
+            experimental: false
+          - preset: "Windows Desktop"
+            out: build/godot/windows/Eldoria.exe
+            artifact: Eldoria-1.0.0-Godot-Windows-x86_64
+            experimental: false
+          - preset: "macOS"
+            out: build/godot/macos/Eldoria.zip
+            artifact: Eldoria-1.0.0-Godot-macOS
+            experimental: false
+          - preset: "Android"
+            out: build/godot/android/Eldoria-1.0.0.apk
+            artifact: Eldoria-1.0.0-Android
+            experimental: false
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Cache Godot + export templates
+        id: cache-godot
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.local/bin/godot
+            ~/.local/share/godot/templates
+          key: godot-${{ env.GODOT_VERSION }}
+
+      - name: Download Godot headless + templates
+        if: steps.cache-godot.outputs.cache-hit != 'true'
+        run: |
+          set -e
+          mkdir -p ~/.local/bin ~/.local/share/godot/templates/3.5.3.stable
+          base="https://github.com/godotengine/godot/releases/download/${GODOT_VERSION}"
+          curl -L --fail -o /tmp/godot.zip "$base/Godot_v${GODOT_VERSION}_linux_headless.64.zip"
+          unzip -o /tmp/godot.zip -d /tmp/godot-bin
+          install -m 755 /tmp/godot-bin/Godot_v${GODOT_VERSION}_linux_headless.64 ~/.local/bin/godot
+          curl -L --fail -o /tmp/templates.tpz "$base/Godot_v${GODOT_VERSION}_export_templates.tpz"
+          unzip -o -q /tmp/templates.tpz -d /tmp/templates
+          cp -r /tmp/templates/templates/* ~/.local/share/godot/templates/3.5.3.stable/
+
+      - name: Godot version
+        run: ~/.local/bin/godot --version || true  # Godot 3.5 --version sai com codigo 255
+
+      - name: Import project
+        # --import abre o editor headless, importa os assets e nao sai
+        # sozinho na 3.5.3; o timeout encerra depois da importacao.
+        run: |
+          timeout 180 ~/.local/bin/godot --headless --editor --import --path "$GODOT_DIR" || true
+          ls "$GODOT_DIR/.import" | head
+
+      # Godot 3.5 pede OpenJDK 11 e build-tools 30.0.3; o runner padrao
+      # (JDK novo + build-tools novo) quebra o export Android.
+      - name: Setup JDK 11 (Android)
+        if: matrix.preset == 'Android'
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '11'
+
+      - name: Setup Android SDK + debug keystore
+        if: matrix.preset == 'Android'
+        run: |
+          set -e
+          SDKMANAGER="$(find "$ANDROID_SDK_ROOT/cmdline-tools" -name sdkmanager -type f | sort | tail -1)"
+          # sdkmanager atual exige JDK 17; o export da Godot 3.5 usa JDK 11.
+          export JAVA_HOME="${JAVA_HOME_17_X64:-$JAVA_HOME}"
+          yes | "$SDKMANAGER" --sdk_root="$ANDROID_SDK_ROOT" --licenses > /dev/null || true
+          "$SDKMANAGER" --sdk_root="$ANDROID_SDK_ROOT" \
+            "platform-tools" "build-tools;30.0.3" "platforms;android-30"
+          export JAVA_HOME="${JAVA_HOME_11_X64:-$JAVA_HOME}"
+          export PATH="$JAVA_HOME/bin:$PATH"
+          java -version
+          # Godot 3.5 escolhe o build-tools mais novo da pasta; remove os
+          # outros para ele usar o 30.0.3 compativel.
+          for d in "$ANDROID_SDK_ROOT"/build-tools/*/; do
+            [ "$(basename "$d")" = "30.0.3" ] || rm -rf "$d"
+          done
+          ls "$ANDROID_SDK_ROOT/build-tools"
+          echo "ANDROID_HOME=$ANDROID_SDK_ROOT" >> "$GITHUB_ENV"
+          keytool -genkeypair -v -storetype JKS -keystore /tmp/debug.keystore -storepass android \
+            -alias androiddebugkey -keypass android -keyalg RSA -keysize 2048 \
+            -validity 10000 -dname "CN=Android Debug,O=Android,C=US"
+          mkdir -p ~/.config/godot
+          cat > ~/.config/godot/editor_settings-3.tres <<EOF
+          [gd_resource type="EditorSettings" format=2]
+          [resource]
+          export/android/android_sdk_path = "$ANDROID_SDK_ROOT"
+          export/android/debug_keystore = "/tmp/debug.keystore"
+          export/android/debug_keystore_user = "androiddebugkey"
+          export/android/debug_keystore_pass = "android"
+          EOF
+
+      - name: Export ${{ matrix.preset }}
+        run: |
+          set -e
+          mkdir -p "$(dirname '${{ matrix.out }}')"
+          if [ "${{ matrix.preset }}" = "Android" ]; then EXPORT_FLAG="--export-debug"; else EXPORT_FLAG="--export"; fi
+          ~/.local/bin/godot --headless --path "$GODOT_DIR" \
+            $EXPORT_FLAG "${{ matrix.preset }}" "$GITHUB_WORKSPACE/${{ matrix.out }}"
+          ls -lh "$(dirname '${{ matrix.out }}')"
+
+      - name: Package
+        run: |
+          set -e
+          cd "$(dirname '${{ matrix.out }}')"
+          zip -r "$GITHUB_WORKSPACE/${{ matrix.artifact }}.zip" .
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.artifact }}
+          path: ${{ matrix.artifact }}.zip
+          if-no-files-found: error

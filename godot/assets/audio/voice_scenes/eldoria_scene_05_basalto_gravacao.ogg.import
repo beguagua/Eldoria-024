@@ -1,0 +1,15 @@
+[remap]
+
+importer="ogg_vorbis"
+type="AudioStreamOGGVorbis"
+path="res://.import/eldoria_scene_05_basalto_gravacao.ogg-e287582d77aae6d98a735362b547da81.oggstr"
+
+[deps]
+
+source_file="res://assets/audio/voice_scenes/eldoria_scene_05_basalto_gravacao.ogg"
+dest_files=[ "res://.import/eldoria_scene_05_basalto_gravacao.ogg-e287582d77aae6d98a735362b547da81.oggstr" ]
+
+[params]
+
+loop=true
+loop_offset=0
