@@ -9,7 +9,7 @@ on:
   workflow_dispatch:
   push:
     tags:
-      - 'v0.2.4'
+      - 'v0.2.4*'
 
 permissions:
   contents: read
@@ -69,7 +69,7 @@ jobs:
           cp -r /tmp/templates/templates/* ~/.local/share/godot/templates/3.5.3.stable/
 
       - name: Godot version
-        run: ~/.local/bin/godot --version
+        run: ~/.local/bin/godot --version || true  # Godot 3.5 --version sai com codigo 255
 
       - name: Import project
         # --import abre o editor headless, importa os assets e nao sai

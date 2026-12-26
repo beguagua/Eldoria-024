@@ -10,7 +10,7 @@ on:
   workflow_dispatch:
   push:
     tags:
-      - 'v0.2.4'
+      - 'v0.2.4*'
 
 permissions:
   contents: read
