@@ -3,6 +3,9 @@ extends Reference
 # (hero.glb, npc_guardian.glb, npc_villager.glb, pet_fox.glb) com escala
 # automática para a altura alvo; senão, monta um personagem estilizado
 # com primitivas (fallback gracioso, sem travar o jogo).
+# Direção de arte voxel (docs/DIRECAO_DE_ARTE.md): proporções chunky
+# (largura +16%, altura -2%), paleta de aventura menos pastel, toon
+# shading e contorno violeta escuro leve (next_pass com grow).
 
 static func make(kind: String, target_height: float) -> Spatial:
 	var root := Spatial.new()
@@ -14,9 +17,54 @@ static func make(kind: String, target_height: float) -> Spatial:
 			var inst = scene.instance()
 			root.add_child(inst)
 			_normalize(inst, target_height)
+			# chunky: mais largo e um tiquinho mais baixo, pés no chão
+			inst.scale = Vector3(inst.scale.x * 1.16, inst.scale.y * 0.98, inst.scale.z * 1.16)
+			_restyle(inst, 0.012 if kind == "pet_fox" else 0.016)
 			return root
 	_build_fallback(root, kind)
 	return root
+
+# Paleta de aventura: aprofunda o pastel (pele/olhos/creme quase intactos),
+# toon shading e contorno. Materiais são duplicados, nunca muta o import.
+static func _restyle(inst: Node, outline_amount: float) -> void:
+	var outline := SpatialMaterial.new()
+	outline.flags_unshaded = true
+	outline.albedo_color = Color(0.16, 0.12, 0.28)  # violeta escuro, não preto
+	outline.params_cull_mode = SpatialMaterial.CULL_FRONT
+	outline.params_grow = true
+	outline.params_grow_amount = outline_amount
+	var stack := [inst]
+	while not stack.empty():
+		var n: Node = stack.pop_back()
+		for c in n.get_children():
+			stack.append(c)
+		if not (n is MeshInstance):
+			continue
+		var mi := n as MeshInstance
+		for i in range(mi.mesh.get_surface_count()):
+			var mat = mi.get_surface_material(i)
+			if mat == null:
+				mat = mi.mesh.surface_get_material(i)
+			if not (mat is SpatialMaterial):
+				continue
+			var m: SpatialMaterial = mat.duplicate()
+			var name := m.resource_name.to_lower()
+			var soft := name.find("skin") >= 0 or name.find("eye") >= 0 or \
+				name.find("blush") >= 0 or name.find("cream") >= 0 or name.find("white") >= 0
+			var c := m.albedo_color
+			if m.albedo_texture != null:
+				# rosto/roupa pixel-art 64px do Blender: nearest, sem tingir
+				m.albedo_texture.flags = Texture.FLAG_MIPMAPS | Texture.FLAG_REPEAT  # nearest
+			elif soft:
+				m.albedo_color = Color.from_hsv(c.h, min(1.0, c.s * 1.12), c.v * 0.97, c.a)
+			elif c.v > 0.92 and c.s < 0.15:
+				m.albedo_color = Color(0.96, 0.92, 0.82)
+			else:
+				m.albedo_color = Color.from_hsv(c.h, min(1.0, c.s * 1.45 + 0.1), c.v * 0.88, c.a)
+			m.params_diffuse_mode = SpatialMaterial.DIFFUSE_TOON
+			m.params_specular_mode = SpatialMaterial.SPECULAR_TOON
+			m.next_pass = outline
+			mi.set_surface_material(i, m)
 
 static func _normalize(inst: Spatial, target_height: float) -> void:
 	# mede a AABB combinada dos MeshInstances e escala p/ a altura alvo,
@@ -108,8 +156,8 @@ static func _build_fallback(root: Spatial, kind: String) -> void:
 		_build_fox(root)
 		return
 	var skin := Color(0.96, 0.76, 0.58)
-	var tunic := Color(0.1, 0.48, 0.5)
-	var cape := Color(0.55, 0.16, 0.18)
+	var tunic := Color(0.05, 0.42, 0.46)
+	var cape := Color(0.5, 0.1, 0.16)
 	var hair := Color(0.3, 0.18, 0.1)
 	var pants := Color(0.32, 0.24, 0.18)
 	if kind == "npc_guardian":

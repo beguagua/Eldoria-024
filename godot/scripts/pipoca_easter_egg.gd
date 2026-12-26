@@ -265,7 +265,7 @@ func _build_plant() -> void:
 	_espiga_mat = _mat(Color(0.98, 0.78, 0.22), 0.5, 0.0)
 	# aviso de "pronto" + brilho + faisquinhas
 	_pronto_label = _label3d(self, "PRONTO!", BED_POS + Vector3(0, 2.15, 0),
-		0.0032, Color(1.0, 0.85, 0.3), true)
+		0.0042, Color(1.0, 0.85, 0.3), true)
 	_pronto_label.visible = false
 	_brilho = OmniLight.new()
 	_brilho.translation = BED_POS + Vector3(0, 1.5, 0)
@@ -308,8 +308,8 @@ func _make_particles(pos: Vector3, amount: int, lifetime: float, one_shot: bool,
 	pm.initial_velocity = velocity
 	pm.initial_velocity_random = 0.45
 	pm.damping = 1.1
-	pm.scale_amount = 1.0
-	pm.scale_amount_random = 0.55
+	pm.scale = 1.0
+	pm.scale_random = 0.55
 	pm.angular_velocity = 320.0
 	pm.angular_velocity_random = 1.0
 	pm.color = color
@@ -393,14 +393,14 @@ func _build_hud() -> void:
 	_msg_grande = NextUI.label("", 54, Color(1.0, 0.85, 0.3), true)
 	_msg_grande.anchor_left = 0.5
 	_msg_grande.anchor_right = 0.5
-	_msg_grande.anchor_top = 0.2
-	_msg_grande.anchor_bottom = 0.2
+	_msg_grande.anchor_top = 0.55
+	_msg_grande.anchor_bottom = 0.55
 	_msg_grande.margin_left = -620
 	_msg_grande.margin_right = 620
-	_msg_grande.margin_top = -45
-	_msg_grande.margin_bottom = 45
+	_msg_grande.margin_top = -75
+	_msg_grande.margin_bottom = 75
 	_msg_grande.align = Label.ALIGN_CENTER
-	_msg_grande.rect_pivot_offset = Vector2(620, 45)
+	_msg_grande.rect_pivot_offset = Vector2(620, 75)
 	_msg_grande.modulate.a = 0.0
 	_hud.add_child(_msg_grande)
 
@@ -418,21 +418,21 @@ func _big_message(text: String) -> void:
 # ------------------------------------------------------------------ ações
 func pegar_milho() -> bool:
 	if milho >= MAX_MILHO:
-		_msg("A mochila já está cheia de Milho Vale Duvidosa!")
+		_msg("Mochila cheia de milho!")
 		return false
 	milho += 1
 	_sfx_pegar.pitch_scale = 1.15
 	_sfx_pegar.play()
-	_msg("Você pegou um Milho Vale Duvidosa! Plante no canteiro ao lado da cabana.")
+	_msg("Pegou um Milho Vale Duvidosa!")
 	_update_counter()
 	return true
 
 func plantar() -> bool:
 	if estado != "vazio":
-		_msg("Já tem um milho crescendo no canteiro!")
+		_msg("Já tem milho crescendo!")
 		return false
 	if milho <= 0:
-		_msg("Sem milho não dá para plantar! Pegue um no saco da porta da cabana.")
+		_msg("Sem milho! Pegue no saco da porta.")
 		return false
 	milho -= 1
 	estado = "crescendo"
@@ -442,17 +442,17 @@ func plantar() -> bool:
 	_planta.visible = true
 	_sfx_pegar.pitch_scale = 0.8
 	_sfx_pegar.play()
-	_msg("Milho Vale Duvidosa plantado! Cresce rapidinho...")
+	_msg("Milho plantado! Cresce rapidinho...")
 	_update_plant_visual()
 	_update_counter()
 	return true
 
 func colher() -> bool:
 	if estado == "vazio":
-		_msg("O canteiro está vazio. Plante um Milho Vale Duvidosa primeiro!")
+		_msg("Canteiro vazio! Plante um milho.")
 		return false
 	if estado == "crescendo":
-		_msg("Calma! O milho ainda está crescendo (%d s)..." % int(ceil((1.0 - crescimento) * GROW_TIME)))
+		_msg("Calma! Ainda crescendo (%d s)..." % int(ceil((1.0 - crescimento) * GROW_TIME)))
 		return false
 	estado = "vazio"
 	crescimento = 0.0
@@ -470,7 +470,7 @@ func colher() -> bool:
 	_montinho.scale = Vector3.ONE
 	_montinho_t = 5.0
 	_big_message("PIPOCA EXPLOSIVA\nDO VALE DUVIDOSA!")
-	_msg("+%d Pipoca Explosiva do Vale Duvidosa! Aperte C para comer." % PIPOCAS_POR_COLHEITA)
+	_msg("+%d Pipoca Explosiva! [C] comer" % PIPOCAS_POR_COLHEITA)
 	# o estouro dá um pulinho no herói
 	var player = _player()
 	if player and player.global_transform.origin.distance_to(BED_POS) < 4.0:
@@ -480,13 +480,13 @@ func colher() -> bool:
 
 func comer() -> bool:
 	if pipocas <= 0:
-		_msg("Você não tem Pipoca Explosiva. Plante um milho no canteiro!")
+		_msg("Sem pipoca! Plante um milho.")
 		return false
 	var player = _player()
 	if not player:
 		return false
 	if player.health >= VIDA_MAX and player.stamina >= FOLEGO_MAX:
-		_msg("Você já está cheio! Guarde a pipoca para depois.")
+		_msg("Você já está cheio!")
 		return false
 	pipocas -= 1
 	player.health = min(VIDA_MAX, player.health + CURA_VIDA)
@@ -494,7 +494,7 @@ func comer() -> bool:
 	NextEvents.emit_signal("health_changed", player.health, VIDA_MAX)
 	NextEvents.emit_signal("stamina_changed", player.stamina, FOLEGO_MAX)
 	_sfx_comer.play()
-	_msg("Croc croc! Pipoca Explosiva: +%d de vida e +%d de fôlego." % [int(CURA_VIDA), int(CURA_FOLEGO)])
+	_msg("Croc croc! +%d vida, +%d fôlego" % [int(CURA_VIDA), int(CURA_FOLEGO)])
 	_update_counter()
 	return true
 
@@ -532,7 +532,7 @@ func avancar_crescimento(segundos: float) -> void:
 		_faiscas.emitting = true
 		_sfx_pegar.pitch_scale = 1.5
 		_sfx_pegar.play()
-		_msg("O milho do Vale Duvidosa está PRONTO! Chegue perto e aperte R para colher...")
+		_msg("O milho está PRONTO! Aperte R...")
 		_update_counter()
 
 func _update_plant_visual() -> void:
@@ -607,7 +607,7 @@ func _run_test(delta: float) -> void:
 					player.set_camera(-10.0, -0.16, 5.2)
 					pegar_milho()
 				else:
-					player.translation = BED_POS + Vector3(2.1, 0.2, 2.0)
+					player.translation = BED_POS + Vector3(1.7, 0.2, 1.7)
 					player.set_camera(38.0, -0.24, 6.0)
 					milho = 1
 					plantar()
@@ -619,7 +619,7 @@ func _run_test(delta: float) -> void:
 		"explosao":
 			if _test_step == 0 and _test_t > 0.6:
 				_test_step = 1
-				player.translation = BED_POS + Vector3(2.0, 0.2, 2.1)
+				player.translation = BED_POS + Vector3(1.8, 0.2, 1.8)
 				player.set_camera(40.0, -0.2, 6.2)
 				milho = 1
 				plantar()
@@ -627,8 +627,11 @@ func _run_test(delta: float) -> void:
 			elif _test_step == 1 and _test_t > 1.1:
 				_test_step = 2
 				_test_t = 0.0
+				# câmera lenta só para o screenshot pegar a pipoca no ar
+				_explosao_branca.speed_scale = 0.3
+				_explosao_amarela.speed_scale = 0.3
 				colher()  # BOOM
-			elif _test_step == 2 and _test_t > 0.45:
+			elif _test_step == 2 and _test_t > 0.3:
 				_test_step = 3
 				_save_shot_and_quit()
 		"test":
@@ -667,10 +670,11 @@ func _run_full_test(player: KinematicBody) -> void:
 		2:
 			if _test_t < 0.3:
 				return
-			# colher -> explosão -> +pipocas
+			_test_step = 3
+			# colher -> explosão -> +pipocas (emitting não é confiável headless)
 			assert(interagir())
 			assert(estado == "vazio" and pipocas == PIPOCAS_POR_COLHEITA)
-			assert(_explosao_branca.emitting or _explosao_amarela.emitting)
+			assert(_montinho.visible)
 			print("[PipocaTest] EXPLOSAO OK, pipocas=", pipocas)
 			# comer machucado/cansado recupera sem passar do máximo
 			player.health = 40.0
@@ -683,7 +687,6 @@ func _run_full_test(player: KinematicBody) -> void:
 			player.stamina = FOLEGO_MAX
 			assert(not comer())  # cheio: não gasta pipoca
 			print("[PipocaTest] comer recupera vida/folego OK")
-			_test_step = 3
 		3:
 			# ciclo repete: pegar de novo e plantar de novo
 			player.translation = SACK_POS + Vector3(0.6, 0.2, 1.6)
