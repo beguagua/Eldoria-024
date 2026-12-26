@@ -40,9 +40,9 @@ jobs:
             artifact: Eldoria-0.2.4-Godot-macOS
             experimental: false
           - preset: "Android"
-            out: build/godot/android/Eldoria.apk
-            artifact: Eldoria-0.2.4-Godot-Android
-            experimental: true
+            out: build/godot/android/Eldoria-0.2.4-NOVO.apk
+            artifact: Eldoria-0.2.4-NOVO-Android
+            experimental: false
     steps:
       - uses: actions/checkout@v4
 
@@ -78,12 +78,31 @@ jobs:
           timeout 180 ~/.local/bin/godot --headless --editor --import --path "$GODOT_DIR" || true
           ls "$GODOT_DIR/.import" | head
 
+      # Godot 3.5 pede OpenJDK 11 e build-tools 30.0.3; o runner padrao
+      # (JDK novo + build-tools novo) quebra o export Android.
+      - name: Setup JDK 11 (Android)
+        if: matrix.preset == 'Android'
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '11'
+
       - name: Setup Android SDK + debug keystore
         if: matrix.preset == 'Android'
         run: |
           set -e
+          SDKMANAGER="$(find "$ANDROID_SDK_ROOT/cmdline-tools" -name sdkmanager -type f | sort | tail -1)"
+          yes | "$SDKMANAGER" --sdk_root="$ANDROID_SDK_ROOT" --licenses > /dev/null || true
+          "$SDKMANAGER" --sdk_root="$ANDROID_SDK_ROOT" \
+            "platform-tools" "build-tools;30.0.3" "platforms;android-30"
+          # Godot 3.5 escolhe o build-tools mais novo da pasta; remove os
+          # outros para ele usar o 30.0.3 compativel.
+          for d in "$ANDROID_SDK_ROOT"/build-tools/*/; do
+            [ "$(basename "$d")" = "30.0.3" ] || rm -rf "$d"
+          done
+          ls "$ANDROID_SDK_ROOT/build-tools"
           echo "ANDROID_HOME=$ANDROID_SDK_ROOT" >> "$GITHUB_ENV"
-          keytool -genkeypair -v -keystore /tmp/debug.keystore -storepass android \
+          keytool -genkeypair -v -storetype JKS -keystore /tmp/debug.keystore -storepass android \
             -alias androiddebugkey -keypass android -keyalg RSA -keysize 2048 \
             -validity 10000 -dname "CN=Android Debug,O=Android,C=US"
           mkdir -p ~/.config/godot

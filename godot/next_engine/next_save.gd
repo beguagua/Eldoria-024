@@ -18,6 +18,9 @@ func _ready() -> void:
 func load_save() -> void:
 	var cfg := ConfigFile.new()
 	if cfg.load(PATH) != OK:
+		# Primeira vez no celular: comeca no Baixo para rodar liso.
+		if OS.get_name() == "Android":
+			quality = "Baixo"
 		return
 	quality = str(cfg.get_value("options", "quality", quality))
 	music_volume = float(cfg.get_value("options", "music_volume", music_volume))

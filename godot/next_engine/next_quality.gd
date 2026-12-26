@@ -50,7 +50,7 @@ func apply(preset_name: String) -> void:
 			0: vp.msaa = Viewport.MSAA_DISABLED
 			2: vp.msaa = Viewport.MSAA_2X
 			_: vp.msaa = Viewport.MSAA_4X
-	if apply_window_size and not OS.window_fullscreen:
+	if apply_window_size and OS.get_name() != "Android" and not OS.window_fullscreen:
 		OS.window_size = p["resolution"]
 		# recentraliza a janela na tela
 		var screen := OS.get_screen_size()

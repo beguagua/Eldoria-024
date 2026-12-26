@@ -97,7 +97,7 @@ camera_right={
 
 quality/driver/fallback_to_gles2=true
 vram_compression/import_etc=true
-vram_compression/import_etc2=false
+vram_compression/import_etc2=true
 quality/filters/msaa=2
 quality/depth/hdr=false
 environment/default_environment="res://default_env.tres"
